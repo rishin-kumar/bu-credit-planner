@@ -1,5 +1,8 @@
 # BU Degree Planner
 
+Download to a folder on your computer and then double click [BU-Degree-Planner.html](release/BU-Degree-Planner.html) in [release](release) folder
+
+
 A local web app for planning a Boston University degree. It tracks:
 
 - **Majors**: BA Mathematics (Pure / Applied with focus areas / Statistics tracks), BA Economics,
