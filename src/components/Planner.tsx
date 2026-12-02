@@ -126,11 +126,12 @@ export function Planner() {
   const terms = sortTerms(state.terms);
   const byTerm = creditsByTerm(built);
 
-  // Group terms into plan years: a year starts with the start season.
+  // Group terms into academic years (Fall, Spring, then that summer), keyed by the fall's year. With a
+  // January start (Global Gateway, CGS) the first year is just Spring (+ summer), and every later year
+  // lines up with BU's (e.g. CGS sophomore year = Fall 2027 + Spring 2028).
   const groups: { label: string; key: number; terms: { t: Term; i: number }[] }[] = [];
   terms.forEach((t, i) => {
-    const key =
-      state.startSeason === 'Fall' ? (t.season === 'Fall' ? t.year : t.year - 1) : t.year;
+    const key = t.season === 'Fall' ? t.year : t.year - 1;
     let g = groups.find((x) => x.key === key);
     if (!g) {
       g = { label: '', key, terms: [] };
@@ -140,14 +141,14 @@ export function Planner() {
   });
   groups.sort((a, b) => a.key - b.key);
   groups.forEach((g, n) => {
-    g.label = state.startSeason === 'Fall' ? `Year ${n + 1} · ${g.key}–${String(g.key + 1).slice(2)}` : `Year ${n + 1} · ${g.key}`;
+    g.label = `Year ${n + 1} · ${g.key}–${String(g.key + 1).slice(2)}`;
   });
 
   const preBU = built.all.filter((i) => i.source !== 'plan');
   const preCredits = preBU.reduce((s, i) => s + i.credits, 0);
 
   const addSummer = (key: number) => {
-    const year = state.startSeason === 'Fall' ? key + 1 : key;
+    const year = key + 1; // the summer after that academic year's spring
     update((s) => {
       const has1 = s.terms.some((t) => t.id === makeTerm('Summer 1', year).id);
       const has2 = s.terms.some((t) => t.id === makeTerm('Summer 2', year).id);

@@ -740,6 +740,72 @@ export const MINORS: Program[] = [
 ];
 
 /** Hand-verified majors (requirements transcribed and checked against the Bulletin). */
+// =====================================================================
+// COLLEGE OF GENERAL STUDIES (two-year core; turned on by the CGS checkbox, not the program pickers)
+// Sources (read 2026-12-02):
+//  - Bulletin, Program of Study: https://www.bu.edu/academics/cgs/programs/program-of-study/
+//  - CGS Curriculum Guide: https://www.bu.edu/cgs/resources/academic-advising/academics/cgs-curriculum/
+//  - Class of 2029 / 2030 registration guidelines (term placement, summer teams, CGS-specific AP credit):
+//    https://www.bu.edu/cgs/resources/academic-advising/registration/
+// The Bulletin lists the summer courses as HU/RH/SS 104; the course catalog has them as 104E (abroad).
+// Both codes are accepted.
+// =====================================================================
+
+const CGS = (dept: string) => pre('CGS', dept);
+const CGS_RH = CGS('RH');
+const CGS_HU = CGS('HU');
+const CGS_SS = CGS('SS');
+
+export const CGS_PROGRAM: Program = {
+  id: 'cgs-core',
+  name: 'College of General Studies program',
+  kind: 'core',
+  school: 'CGS',
+  url: 'https://www.bu.edu/academics/cgs/programs/program-of-study/',
+  sections: [
+    {
+      title: 'Rhetoric (required, first year)',
+      reqs: [req('CGS RH 103'), one('CGS RH 104 (summer term)', CGS_RH('104E', 104))],
+    },
+    {
+      title: 'Humanities (3 courses)',
+      reqs: [
+        one('CGS HU 104 (summer term, required)', CGS_HU('104E', 104)),
+        pick('Two of CGS HU 103, HU 201, HU 202', 2, CGS_HU(103, 201, 202)),
+      ],
+    },
+    {
+      title: 'Social Sciences (3 courses)',
+      reqs: [
+        one('CGS SS 104 (summer term, required)', CGS_SS('104E', 104)),
+        pick('Two of CGS SS 103, SS 201, SS 202', 2, CGS_SS(103, 201, 202)),
+      ],
+    },
+    {
+      title: 'Natural Sciences (required, sophomore year)',
+      reqs: [req('CGS NS 201'), req('CGS NS 202')],
+    },
+    {
+      title: 'Electives outside CGS',
+      reqs: [
+        pat('20 elective units in other BU schools (5 courses)', 5, { notPrefixes: ['CGS'] },
+          'Taken during your two CGS years (at least one per fall and spring term), usually toward your intended major.'),
+      ],
+    },
+  ],
+  notes: [
+    'To continue into a BU degree program after sophomore year: complete all CGS requirements, at least 63 units in total (at least 43 in CGS plus 20 elective units elsewhere at BU), and a cumulative GPA of 2.00 or higher.',
+    'Continuing into CFA also requires an audition or portfolio review.',
+    'The 20 elective units must be taken during your two CGS years. The app counts any non-CGS course, so check that yours are in your first four terms.',
+    'Summer term: Team A is in Boston (Summer 1, New England Studies). Teams C–E are in London for Summer 1, and teams F–H are in London for Summer 2. Your spring CGS team decides it, and a spot on a particular team is not guaranteed.',
+    'All your CGS course sections must start with the same team letter.',
+    'CGS-specific AP/IB credit (confirm with your CGS advisor): AP Biology 4 counts as NS 201 (SI1), and AP Biology 5 as NS 201 + NS 202 (SI1, SI2). AP English Literature 4–5 counts as HU 103 (no Hub units). IB Philosophy HL 5+ counts as HU 201 (PLM).',
+    'Students in some science majors may substitute required science courses for one or both CGS Natural Science courses (see the CGS Academic Pathways and your advisor).',
+    'CGS courses earned elsewhere count only with a grade of C or higher, and outside courses never satisfy BU Hub requirements.',
+  ],
+};
+export const CGS_ID = CGS_PROGRAM.id;
+
 export const VERIFIED_MAJORS: Program[] = [MATH_BA, ECON_BA, ECON_MATH_BA, BSBA];
 export const VERIFIED_MINORS: Program[] = MINORS;
 
@@ -762,7 +828,7 @@ export const MAJORS: Program[] = [...VERIFIED_MAJORS, ...AUTO_MAJORS];
 export const ALL_MINORS: Program[] = [...VERIFIED_MINORS, ...AUTO_MINORS];
 
 export const ALL_PROGRAMS: Record<string, Program> = Object.fromEntries(
-  [...MAJORS, ...CONCENTRATIONS, ...ALL_MINORS].map((p) => [p.id, p]),
+  [...MAJORS, ...CONCENTRATIONS, ...ALL_MINORS, CGS_PROGRAM].map((p) => [p.id, p]),
 );
 
 export const BSBA_ID = BSBA.id;

@@ -53,6 +53,8 @@ export interface PlannedCourse {
   uid: string;
   code: string;
   termId: string; // or UNSCHEDULED
+  /** Added automatically by a program toggle (removed again when it's turned off). */
+  auto?: 'cgs';
 }
 
 export const UNSCHEDULED = 'unscheduled';
@@ -115,7 +117,8 @@ export interface Choice {
   options: { id: string; label: string }[];
 }
 
-export type ProgramKind = 'major' | 'minor' | 'concentration';
+/** 'core' = a school-wide program that isn't a major or minor (the CGS two-year core). */
+export type ProgramKind = 'major' | 'minor' | 'concentration' | 'core';
 
 export interface Program {
   id: string;
@@ -145,6 +148,10 @@ export interface AppState {
   startSeason: 'Fall' | 'Spring';
   startYear: number;
   globalGateway: boolean;
+  /** College of General Studies: January start + summer term + the CGS core (see lib/cgs.ts). */
+  cgs?: boolean;
+  /** Which summer session the CGS summer term is in (London teams run in both; Boston in Summer 1). */
+  cgsSummer?: 'Summer 1' | 'Summer 2';
   terms: Term[];
   planned: PlannedCourse[];
   ext: ExtCredit[];

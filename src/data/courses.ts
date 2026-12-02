@@ -337,6 +337,20 @@ const LIST: Course[] = [
   U('CAS PO 171', 'Introduction to International Politics'),
   U('CAS PO 191', 'Introduction to Political Theory'),
 
+  // ---------------- College of General Studies ----------------
+  // The CGS Program of Study page lists these as 5 units (the course pages don't state units, so the
+  // scrape defaults to 4). Hub units match the "CGS and the BU Hub" chart.
+  C('CGS HU 103', 'Literature and Art from the Ancient World to the Enlightenment', 'AEX CRT HCO', '', { credits: 5 }),
+  C('CGS HU 104E', 'Literature and Art from the Industrial Revolution to the Digital Revolution', 'AEX CRT HCO', '', { credits: 5 }),
+  C('CGS SS 103', 'Politics, Economies, and Social Change in the West: The Ancient World Through the Enlightenment', 'CRT IIC SO1', '', { credits: 5 }),
+  C('CGS SS 104E', 'Politics, Economies & Social Change in the West: The Industrial Revolution to the Digital Revolution', 'CRT GCI SO2', '', { credits: 5 }),
+  // The Bulletin program page and the Hub chart name the summer courses without the "E" (abroad) suffix,
+  // which a Boston summer section may use. No course pages exist; titles/units from the program page,
+  // Hub units from the "CGS and the BU Hub" chart.
+  C('CGS RH 104', 'Rhetorical Practices from the Industrial Revolution through the Digital Revolution', 'CRT DME FYW'),
+  C('CGS HU 104', 'Literature and Art from the Industrial Revolution to the Digital Revolution', 'AEX CRT HCO', '', { credits: 5 }),
+  C('CGS SS 104', 'Politics, Economies, and Social Change in the West: The Industrial Revolution to the Digital Revolution', 'CRT GCI SO2', '', { credits: 5 }),
+
   // ---------------- Named on program pages, but no Bulletin course page (404 on 2026-12-02) ----------------
   // Titles from the Innovation & Entrepreneurship minor page.
   U('ENG ME 502', 'Technology Creation, Protection and Commercialization'),
@@ -363,7 +377,9 @@ export const PREREQ_EQUIVALENTS: Record<string, string[]> = {
   'CAS MA 225': ['CAS MA 230'],
   'CAS MA 226': ['CAS MA 231'],
   'CAS MA 242': ['CAS MA 442'],
-  'CAS WR 120': ['CAS WR 100'],
+  // CGS RH 104 carries the First-Year Writing Seminar Hub unit ("CGS and the BU Hub" chart), so it stands in
+  // for WR 120 in "first-year writing" prerequisites. Inferred, not stated as a prereq rule by BU.
+  'CAS WR 120': ['CAS WR 100', 'CGS RH 104E', 'CGS RH 104'],
   'QST BA 221': ['QST QM 221'],
   'QST BA 222': ['QST QM 222'],
   'QST AC 322': ['QST AC 222'],

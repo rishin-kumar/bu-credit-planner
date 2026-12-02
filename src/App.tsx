@@ -91,7 +91,12 @@ export default function App() {
       for (const s of r.sections)
         for (const rr of s.reqs)
           for (const it of rr.filled) {
-            const short = r.program.kind === 'minor' ? `${r.program.name} minor` : r.program.name.replace(/^BA in /, '');
+            const short =
+              r.program.kind === 'minor'
+                ? `${r.program.name} minor`
+                : r.program.kind === 'core'
+                  ? r.program.school
+                  : r.program.name.replace(/^BA in /, '');
             const label = `${short}: ${rr.req.label}`;
             m.set(it.code, [...(m.get(it.code) ?? []), label]);
           }

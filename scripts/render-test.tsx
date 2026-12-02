@@ -13,6 +13,7 @@ import { AP_EXAMS, buildAPItems } from '../src/data/ap';
 import { ALL_PROGRAMS } from '../src/data/programs';
 import { auditProgram, buildItems, hubAudit, type ProgramResult } from '../src/lib/audit';
 import { defaultState } from '../src/lib/state';
+import { enableCgs, setCgsSummer } from '../src/lib/cgs';
 import { sortTerms } from '../src/lib/terms';
 import type { AppState } from '../src/types';
 import { UNSCHEDULED } from '../src/types';
@@ -67,6 +68,8 @@ for (const exam of AP_EXAMS.slice(0, 6)) {
 base.ext.push({ uid: 'tr', kind: 'Transfer', label: 'MK', original: 'QST MK 2TR', items: [{ code: 'QST MK 2TR', credits: 4, hub: [] }] });
 
 let errors = renderAll(defaultState(), 'empty state');
+errors += renderAll(enableCgs(base), 'CGS on');
+errors += renderAll(setCgsSummer(enableCgs(base), 'Summer 2'), 'CGS summer 2');
 errors += renderAll({ ...base, hubMode: 'transfer' }, 'transfer hub');
 // Every program, one at a time, with every value of each choice.
 for (const p of Object.values(ALL_PROGRAMS)) {

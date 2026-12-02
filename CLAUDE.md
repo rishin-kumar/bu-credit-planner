@@ -34,6 +34,7 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
 - `src/lib/prereq.ts`: prereq expression parser and evaluator
 - `src/lib/terms.ts`: term ids, ordering, generation
 - `src/lib/state.ts`: default state, localStorage hook, `withStart` (start term / Global Gateway)
+- `src/lib/cgs.ts`: College of General Studies toggle (`enableCgs`, `disableCgs`, `setCgsSummer`)
 - `src/components/`: Sidebar, Planner (term cards, course chips), CourseSearch (catalog autocomplete), CourseModal,
   Requirements, HubPanel, CreditsPanel, ctx (React context)
 
@@ -51,7 +52,8 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
    Methods track), Economics, Business Administration & Management, Innovation & Entrepreneurship, Computer Science,
    Data Science, Philosophy, Psychology, Political Science, History, International Relations.
 4. **Planner**
-   - Plan any course in any term. Terms are grouped into plan years.
+   - Plan any course in any term. Terms are grouped into BU academic years (Fall, Spring, then summer), so a
+     January start makes a short first year.
    - Add a course with the search box: type a code (`MA 225`, `ma225`) or title words. It searches the whole catalog
      (arrow keys + Enter, top 12 results; graduate courses rank lower).
    - Unknown codes open a "create custom course" form (title, credits, prereqs, Hub units).
@@ -79,13 +81,23 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
      and Hub units it grants.
    - Transfer/Other: the code as shown on the BU transcript (e.g. `QST MK-2TR` becomes `QST MK 2TR`), credits,
      optional "Counts as BU course", optional Hub units. Each entry shows which requirements it's counting toward.
-10. **Start term / CAS Global Gateway**: the checkbox sets the start to Spring 2027. Unchecking it reverts to Fall 2026.
-    You can also choose any season/year. Regenerating terms keeps courses whose term still exists, keeps summers that
-    fall inside the new range, and moves everything else to Unscheduled.
+10. **Start term / CAS Global Gateway / CGS**: the default start is Fall 2026. The Global Gateway checkbox sets the
+    start to Spring 2027, and unchecking it reverts to Fall 2026. You can also choose any season/year. Regenerating
+    terms keeps courses whose term still exists, keeps summers that fall inside the new range, and moves everything
+    else to Unscheduled.
+    - **College of General Studies checkbox** (`src/lib/cgs.ts`): January start (Spring 2027), adds the CGS summer
+      term (Summer 1 by default: London teams C–E or Boston team A; a select switches to Summer 2 for London teams
+      F–H), and adds the courses every CGS student takes: RH/HU/SS 103 in the first spring, RH/HU/SS 104(E) in the
+      summer, NS 201 in sophomore fall, and NS 202 in sophomore spring. Those courses are tagged `auto: 'cgs'`.
+      It also adds the "College of General Studies program" requirements card (`CGS_PROGRAM`, kind `core`): 2 of
+      HU 103/201/202, 2 of SS 103/201/202, and 20 elective units outside CGS. The second HU/SS picks are left to the
+      student. Turning CGS off removes the auto-added courses, an emptied summer term, and the card, then
+      reverts to Fall 2026.
+    - Global Gateway and CGS can't both be on: checking one turns the other off.
 11. **Header**: total credits / credit goal (editable custom goal), Hub x/26, planned course count, Export / Import JSON, Reset.
 12. **Warnings ("Heads up" in the sidebar)**: duplicate credit, overload over 18, under full-time (12), BSBA without a
-    concentration, a concentration without the BSBA, Applied Math with the same focus area chosen twice, and transfer
-    credits over 68.
+    concentration, a concentration without the BSBA, Applied Math with the same focus area chosen twice, transfer
+    credits over 68, and CGS with a non-spring start or without its summer term.
 
 ## Rules the engine applies
 ### Credits
@@ -188,6 +200,11 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
   nested choices ("two focus areas, two courses each"), school-wide core requirements, and footnoted substitutions.
   To fix one properly, hand-write it in `programs.ts` with the same `url`, and it replaces the auto version.
 - The "CAS Global Gateway Program" had no BU page in Dec 2026 searches. It's currently modeled only as a Spring 2027 start.
+- CGS: the catalog lists the summer courses as `CGS RH/HU/SS 104E`. The Bulletin program page and the Hub chart say
+  `104`, so both codes are in `courses.ts` and both are accepted. HU/SS 103/104 are 5 units (program page). CGS-specific
+  AP mappings (AP Bio → NS 201/202, AP English Lit → HU 103) are only notes, not applied automatically.
+- `PREREQ_EQUIVALENTS` treats CGS RH 104 as WR 120, because it carries the FYW Hub unit. That's an inference, not a
+  rule BU states.
 - Finance concentration tracks (Banking / Corporate / Investment Mgmt / General) appear on the Questrom curriculum
   page but not in the Bulletin, so they aren't modeled.
 - The BSBA electives use the Bulletin split (7 outside Questrom + 3 free). The curriculum page says 5 CAS + 3

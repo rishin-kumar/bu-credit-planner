@@ -346,6 +346,13 @@ export function warnings(state: AppState, built: Built): string[] {
   if (math && (math.choices.track ?? 'pure') === 'applied' && math.choices.focus1 && math.choices.focus1 === math.choices.focus2)
     out.push('Math BA (Applied): choose two different focus areas.');
 
+  if (state.cgs) {
+    if (state.startSeason !== 'Spring')
+      out.push(`CGS starts in January (a spring term), but your plan starts in ${state.startSeason} ${state.startYear}.`);
+    const summer = state.terms.find((t) => t.id === `${state.startYear}-${(state.cgsSummer ?? 'Summer 1').replace(' ', '')}`);
+    if (state.startSeason === 'Spring' && !summer) out.push('CGS includes a summer term after your first spring, but it is not in your plan.');
+  }
+
   const transferCredits = state.ext.filter((e) => e.kind !== 'AP').reduce((s, e) => s + e.items.reduce((a, i) => a + i.credits, 0), 0);
   if (transferCredits > 68) out.push(`Transfer credits (${transferCredits}) exceed BU's 68-credit maximum.`);
 

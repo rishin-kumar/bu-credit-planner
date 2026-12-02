@@ -81,7 +81,9 @@ export function ProgramCard({ res }: { res: ProgramResult }) {
     <div className="program">
       <div className="program-head">
         <div>
-          <div className="program-kind">{res.program.kind === 'major' ? 'Major' : 'Minor'}</div>
+          <div className="program-kind">
+            {res.program.kind === 'major' ? 'Major' : res.program.kind === 'core' ? 'College requirements' : 'Minor'}
+          </div>
           <h3>{title}</h3>
           {res.program.auto && (
             <div className="auto-note">

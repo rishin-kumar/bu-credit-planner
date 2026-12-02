@@ -1,8 +1,9 @@
-import { ALL_PROGRAMS, AUTO_MAJORS, AUTO_MINORS, BSBA_ID, CONCENTRATIONS, VERIFIED_MAJORS, VERIFIED_MINORS } from '../data/programs';
+import { ALL_PROGRAMS, AUTO_MAJORS, AUTO_MINORS, BSBA_ID, CGS_ID, CONCENTRATIONS, VERIFIED_MAJORS, VERIFIED_MINORS } from '../data/programs';
+import { cgsAutoCount, disableCgs, enableCgs, setCgsSummer } from '../lib/cgs';
 import { defaultChoices, warnings } from '../lib/audit';
 import { GLOBAL_GATEWAY_START, STANDARD_START, uid, withStart } from '../lib/state';
 import { graduationTerm, termLabel } from '../lib/terms';
-import type { Program, SelectedProgram } from '../types';
+import type { AppState, Program, SelectedProgram } from '../types';
 import { usePlanner } from './ctx';
 
 const SCHOOL_NAMES: Record<string, string> = {
@@ -58,7 +59,7 @@ function ProgramPicker({ verified, auto, label }: { verified: Program[]; auto: P
   );
 }
 
-function SelectedRow({ sel }: { sel: SelectedProgram }) {
+function SelectedRow({ sel, removable = true }: { sel: SelectedProgram; removable?: boolean }) {
   const { update, programResults } = usePlanner();
   const p = ALL_PROGRAMS[sel.programId];
   if (!p) return null;
@@ -85,13 +86,15 @@ function SelectedRow({ sel }: { sel: SelectedProgram }) {
           {p.auto && <span className="auto-badge" title="Requirements auto-imported from the Bulletin. Double-check them.">auto</span>}
         </span>
         {pct != null && <span className="sel-pct">{pct}%</span>}
-        <button
-          className="icon-btn"
-          title="Remove"
-          onClick={() => update((s) => ({ ...s, programs: s.programs.filter((x) => x.uid !== sel.uid) }))}
-        >
-          ×
-        </button>
+        {removable && (
+          <button
+            className="icon-btn"
+            title="Remove"
+            onClick={() => update((s) => ({ ...s, programs: s.programs.filter((x) => x.uid !== sel.uid) }))}
+          >
+            ×
+          </button>
+        )}
       </div>
       {visibleChoices.map((c) => (
         <label key={c.id} className="choice">
@@ -130,12 +133,29 @@ export function Sidebar() {
   const majors = sel.filter((x) => x.p.kind === 'major');
   const concs = sel.filter((x) => x.p.kind === 'concentration');
   const minors = sel.filter((x) => x.p.kind === 'minor');
+  const cgsSel = state.programs.find((p) => p.programId === CGS_ID);
   const hasBSBA = majors.some((x) => x.p.id === BSBA_ID);
   const warns = warnings(state, built);
   const grad = graduationTerm(state.terms);
   const years = [...new Set([...Array.from({ length: 6 }, (_, i) => 2025 + i), state.startYear])].sort();
-  // The Global Gateway box reflects the start term: picking another start unchecks it.
-  const isGG = (season: string, year: number) => season === GLOBAL_GATEWAY_START.season && year === GLOBAL_GATEWAY_START.year;
+  // The Global Gateway box reflects the start term: picking another start unchecks it. (CGS also starts in
+  // Spring 2027, so with CGS on, picking Spring 2027 by hand doesn't check Global Gateway.)
+  const isGG = (s: AppState, season: string, year: number) =>
+    !s.cgs && season === GLOBAL_GATEWAY_START.season && year === GLOBAL_GATEWAY_START.year;
+
+  const toggleGG = (on: boolean) =>
+    update((s) => {
+      const base = on && s.cgs ? disableCgs(s) : s;
+      return on
+        ? withStart(base, GLOBAL_GATEWAY_START.season, GLOBAL_GATEWAY_START.year, true)
+        : withStart(base, STANDARD_START.season, STANDARD_START.year, false);
+    });
+  const toggleCGS = (on: boolean) => {
+    if (on) return update((s) => enableCgs(s));
+    const n = cgsAutoCount(state);
+    if (n && !confirm(`Turn off CGS? The ${n} CGS course(s) it added will be removed and the start goes back to Fall 2026.`)) return;
+    update((s) => disableCgs(s));
+  };
 
   return (
     <aside className="sidebar">
@@ -145,13 +165,7 @@ export function Sidebar() {
           <input
             type="checkbox"
             checked={state.globalGateway}
-            onChange={(e) =>
-              update((s) =>
-                e.target.checked
-                  ? withStart(s, GLOBAL_GATEWAY_START.season, GLOBAL_GATEWAY_START.year, true)
-                  : withStart(s, STANDARD_START.season, STANDARD_START.year, false),
-              )
-            }
+            onChange={(e) => toggleGG(e.target.checked)}
           />
           <span>
             <b>CAS Global Gateway Program</b>
@@ -159,12 +173,36 @@ export function Sidebar() {
             <span className="muted small">Starts on campus in Spring 2027</span>
           </span>
         </label>
+        <label className="toggle gg">
+          <input type="checkbox" checked={!!state.cgs} onChange={(e) => toggleCGS(e.target.checked)} />
+          <span>
+            <b>College of General Studies (CGS)</b>
+            <br />
+            <span className="muted small">Starts in January (Spring 2027), then a summer term. Adds the required CGS courses.</span>
+          </span>
+        </label>
+        {state.cgs && (
+          <label className="choice">
+            CGS summer term
+            <select
+              value={state.cgsSummer ?? 'Summer 1'}
+              onChange={(e) => {
+                const v = e.target.value as 'Summer 1' | 'Summer 2';
+                update((s) => setCgsSummer(s, v));
+              }}
+            >
+              <option value="Summer 1">Summer 1 · London (C–E) or Boston (A)</option>
+              <option value="Summer 2">Summer 2 · London (F–H)</option>
+            </select>
+          </label>
+        )}
+        {cgsSel && <SelectedRow sel={cgsSel} removable={false} />}
         <div className="form-row">
           <select
             value={state.startSeason}
             onChange={(e) => {
               const season = e.target.value as 'Fall' | 'Spring';
-              update((s) => withStart(s, season, s.startYear, isGG(season, s.startYear)));
+              update((s) => withStart(s, season, s.startYear, isGG(s, season, s.startYear)));
             }}
           >
             <option>Fall</option>
@@ -174,7 +212,7 @@ export function Sidebar() {
             value={state.startYear}
             onChange={(e) => {
               const year = Number(e.target.value);
-              update((s) => withStart(s, s.startSeason, year, isGG(s.startSeason, year)));
+              update((s) => withStart(s, s.startSeason, year, isGG(s, s.startSeason, year)));
             }}
           >
             {years.map((y) => (

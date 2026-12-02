@@ -3,6 +3,7 @@ import { auditProgram, buildItems, creditTarget, hubAudit, prereqReport, warning
 import { getCourse, normalizeCode, resolveInput, searchCourses } from '../src/lib/codes';
 import { evalPrereq, parsePrereq, prereqToString } from '../src/lib/prereq';
 import { defaultState, withStart } from '../src/lib/state';
+import { disableCgs, enableCgs, setCgsSummer } from '../src/lib/cgs';
 import { generateTerms, makeTerm, nextRegularTerm, sortTerms } from '../src/lib/terms';
 import { ALL_PROGRAMS } from '../src/data/programs';
 import { CATALOG, CATALOG_LIST } from '../src/data/courses';
@@ -267,6 +268,78 @@ eq(nextRegularTerm(generateTerms('Fall', 2026, 2)).id, '2027-Fall', 'next regula
 {
   const s = plan(['CAS MA 123', 'CAS MA 124', 'CAS EC 101', 'CAS EC 102', 'CAS WR 120'].map((c) => [c, 0] as [string, number]));
   ok(warnings(s, buildItems(s)).some((x) => /over 18/.test(x)), 'overload warned');
+}
+
+// ---------------- default start / CGS ----------------
+{
+  const d = defaultState();
+  eq([d.startSeason, d.startYear, d.globalGateway, d.cgs], ['Fall', 2026, false, false], 'default start Fall 2026');
+  eq(sortTerms(d.terms)[0].id, '2026-Fall', 'default first term');
+}
+{
+  let s = defaultState();
+  s.planned.push({ uid: 'mine', code: 'CAS EC 101', termId: '2026-Fall' });
+  s = { ...s, globalGateway: true };
+  s = enableCgs(s);
+  const T = sortTerms(s.terms).map((t) => t.id);
+  eq([s.cgs, s.globalGateway, s.startSeason, s.startYear], [true, false, 'Spring', 2027], 'CGS: Spring 2027 start, GG off');
+  eq(T.slice(0, 5), ['2027-Spring', '2027-Summer1', '2027-Fall', '2028-Spring', '2028-Fall'], 'CGS: summer term added');
+  eq(T.filter((t) => !t.includes('Summer')).length, 8, 'CGS: eight semesters');
+  const where = (code: string) => s.planned.find((p) => p.code === code)?.termId;
+  eq(['CGS RH 103', 'CGS HU 103', 'CGS SS 103'].map(where), ['2027-Spring', '2027-Spring', '2027-Spring'], 'CGS: first-term courses');
+  eq(['CGS RH 104E', 'CGS HU 104E', 'CGS SS 104E'].map(where), ['2027-Summer1', '2027-Summer1', '2027-Summer1'], 'CGS: summer courses');
+  eq([where('CGS NS 201'), where('CGS NS 202')], ['2027-Fall', '2028-Spring'], 'CGS: sophomore science');
+  eq(s.planned.filter((p) => p.auto === 'cgs').length, 8, 'CGS: 8 courses added');
+  eq(where('CAS EC 101'), UNSCHEDULED, 'CGS: Fall 2026 course moved to unscheduled');
+
+  const b = buildItems(s);
+  const termCr = (id: string) => b.effective.filter((i) => i.termLabel === id).reduce((a, i) => a + i.credits, 0);
+  eq([termCr('Spring 2027'), termCr('Summer 1 2027')], [14, 14], 'CGS: 4+5+5 units per first-year term');
+  eq(getCourse('CGS HU 104', s).credits, 5, 'CGS: non-E summer code is 5 units');
+
+  const r = auditProgram(s.programs.find((p) => p.programId === 'cgs-core')!, s, b)!;
+  eq([r.done, r.total], [9, 15], 'CGS card: required done + 1 elective; second HU/SS picks open');
+  const labelFill = (re: RegExp) => r.sections.flatMap((x) => x.reqs).find((rr) => re.test(rr.req.label))!;
+  eq(labelFill(/Two of CGS HU/).filled.map((i) => i.code), ['CGS HU 103'], 'CGS: HU 103 counts as one of two HU picks');
+  eq(labelFill(/20 elective units/).filled.map((i) => i.code), ['CAS EC 101'], 'CGS: non-CGS course counts as elective');
+
+  const h = hubAudit(s, b);
+  eq(h.reqs.find((x) => x.req.id === 'FYW')!.fills.map((f) => f.item.code), ['CGS RH 104E'], 'CGS: RH 104 fills FYW');
+  ok(!warnings(s, b).some((w) => /CGS/.test(w)), 'CGS: no warnings when consistent');
+
+  // RH 104 stands in for WR 120 in prerequisites.
+  const s2 = { ...s, planned: [...s.planned, { uid: 'w', code: 'CAS WR 151', termId: '2027-Fall' }] };
+  const b2 = buildItems(s2);
+  eq(prereqReport(getCourse('CAS WR 151', s2), b2.all.find((i) => i.plannedUid === 'w')!.termIndex, b2).status, 'ok', 'CGS: RH 104 satisfies WR 120 prereq');
+
+  // Idempotent.
+  const again = enableCgs(s);
+  eq([again.planned.length, again.programs.length, again.terms.length], [s.planned.length, s.programs.length, s.terms.length], 'CGS: enabling twice adds nothing');
+
+  // Summer 2 moves only CGS summer courses; a term with other courses stays.
+  let s3 = { ...s, planned: [...s.planned, { uid: 'x', code: 'CAS PS 101', termId: '2027-Summer1' }] };
+  s3 = setCgsSummer(s3, 'Summer 2');
+  eq(s3.planned.filter((p) => p.termId === '2027-Summer2').map((p) => p.code).sort(), ['CGS HU 104E', 'CGS RH 104E', 'CGS SS 104E'], 'CGS: summer courses moved to Summer 2');
+  ok(s3.terms.some((t) => t.id === '2027-Summer1'), 'CGS: Summer 1 kept while it has other courses');
+  const s4 = setCgsSummer(s, 'Summer 2');
+  ok(!s4.terms.some((t) => t.id === '2027-Summer1') && s4.terms.some((t) => t.id === '2027-Summer2'), 'CGS: empty Summer 1 removed');
+  eq(setCgsSummer(s4, 'Summer 1').terms.map((t) => t.id).sort(), s.terms.map((t) => t.id).sort(), 'CGS: switch back restores Summer 1');
+
+  // Off: removes what it added, keeps the user's course, back to Fall 2026.
+  const off = disableCgs(s4);
+  eq([off.cgs, off.startSeason, off.startYear], [false, 'Fall', 2026], 'CGS off: Fall 2026');
+  eq(off.planned.map((p) => p.code), ['CAS EC 101'], 'CGS off: only user course left');
+  ok(!off.programs.some((p) => p.programId === 'cgs-core') && !off.terms.some((t) => t.season.startsWith('Summer')), 'CGS off: card and summer removed');
+
+  // Already-planned courses (incl. the non-E alternative) aren't added twice.
+  const pre = defaultState();
+  pre.planned.push({ uid: 'a', code: 'CGS HU 104', termId: UNSCHEDULED }, { uid: 'b', code: 'CGS NS 201', termId: UNSCHEDULED });
+  const en = enableCgs(pre);
+  eq([en.planned.filter((p) => /HU 104/.test(p.code)).length, en.planned.filter((p) => p.code === 'CGS NS 201').length], [1, 1], 'CGS: no duplicates of planned courses');
+
+  // Wrong start season is warned.
+  const bad = withStart(s, 'Fall', 2027, false);
+  ok(warnings(bad, buildItems(bad)).some((w) => /CGS starts in January/.test(w)), 'CGS: fall start warned');
 }
 
 // ---------------- data integrity ----------------

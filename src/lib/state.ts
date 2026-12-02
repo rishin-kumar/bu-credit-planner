@@ -11,12 +11,13 @@ export const GLOBAL_GATEWAY_START = { season: 'Spring' as const, year: 2027 };
 export const STANDARD_START = { season: 'Fall' as const, year: 2026 };
 
 export function defaultState(): AppState {
-  const start = GLOBAL_GATEWAY_START;
+  const start = STANDARD_START;
   return {
     version: 1,
     startSeason: start.season,
     startYear: start.year,
-    globalGateway: true,
+    globalGateway: false,
+    cgs: false,
     terms: generateTerms(start.season, start.year, 8),
     planned: [],
     ext: [],
