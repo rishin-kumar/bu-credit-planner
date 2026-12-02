@@ -336,6 +336,17 @@ const LIST: Course[] = [
   U('CAS PO 151', 'Introduction to Comparative Politics'),
   U('CAS PO 171', 'Introduction to International Politics'),
   U('CAS PO 191', 'Introduction to Political Theory'),
+
+  // ---------------- Named on program pages, but no Bulletin course page (404 on 2026-12-02) ----------------
+  // Titles from the Innovation & Entrepreneurship minor page.
+  U('ENG ME 502', 'Technology Creation, Protection and Commercialization'),
+  U('CAS HI 292', 'Capitalism in America: Economic History of the US'),
+  U('CAS HI 316', 'American Urban History'),
+  U('CAS IR 599', 'Science, Politics & Climate Change'),
+  U('CFA FA 369', 'Art, Community, and Social Engagement'),
+  // Retired Questrom codes, still accepted in place of BA 221 / BA 222.
+  U('QST QM 221', 'Former Questrom statistics course (now QST BA 221)'),
+  U('QST QM 222', 'Former Questrom modeling course (now QST BA 222)'),
 ];
 
 /** One-way equivalences for prerequisites: key is satisfied by any listed code. */

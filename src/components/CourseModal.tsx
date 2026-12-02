@@ -12,13 +12,14 @@ import { newPlanned } from './Planner';
 
 const SCHOOL_SLUG: Record<string, string> = {
   CAS: 'cas', QST: 'questrom', CDS: 'cds', ENG: 'eng', COM: 'com', SHA: 'sha', CFA: 'cfa', SAR: 'sar', WED: 'wheelock', CGS: 'cgs', MET: 'met',
+  KHC: 'khc', SPH: 'sph', SSW: 'ssw', HUB: 'hub', GMS: 'gms', STH: 'sth', LAW: 'law',
 };
 
 export function bulletinUrl(code: string): string | null {
   const [school, dept, num] = code.split(' ');
   const slug = SCHOOL_SLUG[school];
-  if (!slug || !dept || !num || !/^\d{3}$/.test(num)) return null;
-  return `https://www.bu.edu/academics/${slug}/courses/${school.toLowerCase()}-${dept.toLowerCase()}-${num}/`;
+  if (!slug || !dept || !num || !/^\d{3}[A-Z]?$/.test(num)) return null;
+  return `https://www.bu.edu/academics/${slug}/courses/${school.toLowerCase()}-${dept.toLowerCase()}-${num.toLowerCase()}/`;
 }
 
 export function CourseModal({ target, onClose }: { target: CourseModalTarget; onClose: () => void }) {
@@ -161,7 +162,7 @@ export function CourseModal({ target, onClose }: { target: CourseModalTarget; on
               <div className="hub-list">
                 {base.hub.map((h) => (
                   <span key={h} className="hub-tag lg">
-                    {h} · {HUB_AREAS[h].name}
+                    {h} · {HUB_AREAS[h]?.name ?? 'unknown Hub area'}
                   </span>
                 ))}
               </div>

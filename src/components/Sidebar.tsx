@@ -65,7 +65,17 @@ function SelectedRow({ sel }: { sel: SelectedProgram }) {
   const res = programResults.find((r) => r.sel.uid === sel.uid);
   const pct = res && res.total ? Math.round((res.done / res.total) * 100) : null;
   const choices = { ...defaultChoices(p), ...sel.choices };
-  const visibleChoices = (p.choices ?? []).filter((c) => c.id === 'track' || choices.track === 'applied');
+  // Show a choice when it affects at least one section whose other conditions currently hold
+  // (e.g. Math BA focus areas only appear on the Applied track).
+  const visibleChoices = (p.choices ?? []).filter((c) => {
+    const secs = p.sections.filter((s) => s.when && c.id in s.when);
+    return (
+      !secs.length ||
+      secs.some((s) =>
+        Object.entries(s.when!).every(([k, v]) => k === c.id || (Array.isArray(v) ? v.includes(choices[k]) : choices[k] === v)),
+      )
+    );
+  });
 
   return (
     <div className="sel-prog">
@@ -123,7 +133,9 @@ export function Sidebar() {
   const hasBSBA = majors.some((x) => x.p.id === BSBA_ID);
   const warns = warnings(state, built);
   const grad = graduationTerm(state.terms);
-  const years = Array.from({ length: 6 }, (_, i) => 2025 + i);
+  const years = [...new Set([...Array.from({ length: 6 }, (_, i) => 2025 + i), state.startYear])].sort();
+  // The Global Gateway box reflects the start term: picking another start unchecks it.
+  const isGG = (season: string, year: number) => season === GLOBAL_GATEWAY_START.season && year === GLOBAL_GATEWAY_START.year;
 
   return (
     <aside className="sidebar">
@@ -150,14 +162,20 @@ export function Sidebar() {
         <div className="form-row">
           <select
             value={state.startSeason}
-            onChange={(e) => update((s) => withStart(s, e.target.value as 'Fall' | 'Spring', s.startYear, s.globalGateway))}
+            onChange={(e) => {
+              const season = e.target.value as 'Fall' | 'Spring';
+              update((s) => withStart(s, season, s.startYear, isGG(season, s.startYear)));
+            }}
           >
             <option>Fall</option>
             <option>Spring</option>
           </select>
           <select
             value={state.startYear}
-            onChange={(e) => update((s) => withStart(s, s.startSeason, Number(e.target.value), s.globalGateway))}
+            onChange={(e) => {
+              const year = Number(e.target.value);
+              update((s) => withStart(s, s.startSeason, year, isGG(s.startSeason, year)));
+            }}
           >
             {years.map((y) => (
               <option key={y}>{y}</option>

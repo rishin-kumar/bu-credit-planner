@@ -138,7 +138,14 @@ export default function App() {
     f.text().then((t) => {
       try {
         const s = JSON.parse(t) as AppState;
-        if (s.version !== 1) throw new Error('bad version');
+        const isObj = (x: unknown) => !!x && typeof x === 'object' && !Array.isArray(x);
+        if (
+          !isObj(s) ||
+          s.version !== 1 ||
+          ![s.terms, s.planned, s.ext, s.programs].every(Array.isArray) ||
+          ![s.overrides ?? {}, s.customCourses ?? {}].every(isObj)
+        )
+          throw new Error('bad plan file');
         setState({ ...defaultState(), ...s });
       } catch {
         alert("That file isn't a plan exported from this app.");
@@ -191,7 +198,10 @@ export default function App() {
                 min={0}
                 placeholder={String(target)}
                 value={state.creditTargetOverride ?? ''}
-                onChange={(e) => update((s) => ({ ...s, creditTargetOverride: e.target.value ? Number(e.target.value) : undefined }))}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  update((s) => ({ ...s, creditTargetOverride: e.target.value && n > 0 ? n : undefined }));
+                }}
               />
             </label>
             <button className="btn" onClick={exportJson}>

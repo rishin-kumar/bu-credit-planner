@@ -7,10 +7,16 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
 - `npm run dev`: start the dev server
 - `npm run build`: type-check (`tsc -b`) and build to `dist/`
 - `npm run typecheck`: type-check only
-- `npm run smoke`: run `scripts/smoke.ts`, a terminal test of the audit engine. Run it after changing logic or data.
+- `npm test`: assertion tests for the engine and data (`scripts/test.ts`), then a server-side render of every panel
+  for every program (`scripts/render-test.tsx`). Run it after changing logic, data, or components.
+- `npm run smoke`: run `scripts/smoke.ts`, a printed walkthrough of a sample plan (no assertions).
 - `python3 scripts/scrape_bulletin.py [courses|programs|all]`: re-scrape the BU Bulletin into `src/data/generated/`.
   Fetched HTML is cached in `.bulletin-cache/` (gitignored); delete it to pick up Bulletin changes.
-  Run `courses` before `programs`: the program step writes unit counts back into courses.json.
+  Run `courses` before `programs`: the program step adds courses named by program pages and writes unit counts
+  back into courses.json. 404s are cached as empty files.
+  - The Bulletin's course *listings* omit some departments (e.g. all of CAS Chemistry), so after the listings the
+    scraper fetches the individual page of every code named in a prerequisite, in `courses.ts`/`programs.ts`, or on a
+    program page.
 
 ## File map
 - `src/types.ts`: all shared types (Course, Program, Req, Match, AppState, …)
@@ -151,6 +157,11 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
   - **Levels:** "N courses at the 300 level" becomes a level pattern when a department is named.
   - **Long lists:** 5+ single-course list items under a non-"required/core" heading mean pick one.
   - **Prose:** text with "may not / should / recommended / substitute / suggested…" goes to notes, not requirements.
+  - **Units:** "any 8 units of …" becomes 2 courses (4 units each).
+  - **Summary lines:** a count line followed by fewer courses than it counts ("six courses, as follows:") keeps the
+    count as a note and makes each listed course required.
+  - **Cross-listings:** "CAS JS 367/CI 387" and "(also offered as …)" are one course under several numbers.
+  - Combined BA/MA programs are skipped by link text and by page title.
   - Lines the parser couldn't turn into requirements are kept in the program notes ("Not parsed automatically: …").
 
 ## Data conventions (follow these when adding data)
@@ -168,7 +179,7 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
 - Put rules the engine can't check (grades, "max one outside the department", transfer caps, overlap limits) in the
   program's `notes`.
 - Source of truth: the BU Bulletin (bu.edu/academics). Note the source and date in a comment at the top of the data file.
-- After changing data or logic, run `npm run typecheck` and `npm run smoke`.
+- After changing data or logic, run `npm run typecheck` and `npm test`.
 
 ## Known gaps / open questions
 - Auto-imported program requirements are heuristic. Common misses: "at least N of these at the 400 level",

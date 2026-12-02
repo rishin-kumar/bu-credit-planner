@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { AP_EXAMS, AP_NO_CREDIT, buildAPItems, findOutcome } from '../data/ap';
 import { HUB_AREA_ORDER, HUB_AREAS } from '../data/hub';
-import { getCourse, normalizeCode, resolveInput } from '../lib/codes';
+import { getCourse, resolveInput } from '../lib/codes';
 import { uid } from '../lib/state';
 import type { ExtCredit, HubArea } from '../types';
 import { usePlanner } from './ctx';
 
 function APForm() {
-  const { update } = usePlanner();
+  const { update, state } = usePlanner();
   const [examName, setExamName] = useState(AP_EXAMS[0].exam);
   const [score, setScore] = useState(5);
   const [bundle, setBundle] = useState(0);
@@ -16,6 +16,7 @@ function APForm() {
   const exam = AP_EXAMS.find((e) => e.exam === examName)!;
   const scores = useMemo(() => [...new Set(exam.outcomes.flatMap((o) => o.scores))].sort((a, b) => b - a), [exam]);
   const outcome = findOutcome(exam, score);
+  const already = state.ext.some((e) => e.kind === 'AP' && e.exam === exam.exam);
   const slots = outcome?.bundles[Math.min(bundle, (outcome?.bundles.length ?? 1) - 1)] ?? [];
 
   const add = () => {
@@ -58,7 +59,7 @@ function APForm() {
           {scores.map((s) => (
             <option key={s} value={s}>
               {s}
-              {s <= 3 ? ' (BC w/ AB subscore 4–5)' : ''}
+              {findOutcome(exam, s)?.label ? ` (${findOutcome(exam, s)!.label})` : ''}
             </option>
           ))}
         </select>
@@ -111,8 +112,8 @@ function APForm() {
           <span className="muted">No credit for this score.</span>
         )}
       </div>
-      <button className="btn primary" disabled={!outcome} onClick={add}>
-        Add AP credit
+      <button className="btn primary" disabled={!outcome || already} onClick={add} title={already ? 'This exam is already added' : undefined}>
+        {already ? 'Already added' : 'Add AP credit'}
       </button>
     </div>
   );
@@ -130,7 +131,8 @@ function TransferForm() {
 
   const add = () => {
     if (!code.trim()) return;
-    const original = normalizeCode(code);
+    // Resolve short codes ("EC 101" -> "CAS EC 101", "MK 2TR" -> "QST MK 2TR").
+    const original = resolveInput(code, state);
     const eq = countsAs.trim() ? resolveInput(countsAs, state) : original;
     const e: ExtCredit = {
       uid: uid(),

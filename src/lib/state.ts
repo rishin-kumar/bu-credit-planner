@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AppState, Term } from '../types';
 import { UNSCHEDULED } from '../types';
-import { generateTerms, sortTerms } from './terms';
+import { generateTerms, sortTerms, termKey } from './terms';
 
 const KEY = 'bu-degree-planner:v1';
 
@@ -59,10 +59,9 @@ export function withStart(s: AppState, season: 'Fall' | 'Spring', year: number, 
   const regular = generateTerms(season, year, regularCount);
   const first = regular[0];
   const last = regular[regular.length - 1];
-  const inRange = (t: Term) => {
-    const k = t.year * 10;
-    return k >= first.year * 10 && k <= last.year * 10;
-  };
+  // A summer is kept if it comes after the first semester and no later than the
+  // summer right after the last semester's academic year.
+  const inRange = (t: Term) => termKey(t) > termKey(first) && t.year <= last.year;
   const summers = s.terms.filter((t) => t.season.startsWith('Summer') && inRange(t));
   const terms = sortTerms([...regular, ...summers]);
   const ids = new Set(terms.map((t) => t.id));

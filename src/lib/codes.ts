@@ -6,11 +6,14 @@ const CDS_DEPTS = new Set(['DS']);
 const ENG_DEPTS = new Set(['EK', 'ME', 'EC_ENG', 'BE_ENG']);
 
 /** "qst mk-2tr" -> "QST MK 2TR", "ma123" -> "MA 123". */
+const SCHOOLS = 'CAS|CDS|CFA|CGS|COM|ENG|KHC|MET|QST|SAR|SHA|WED|SPH|SSW|HUB|GMS|STH|LAW';
+
 export function normalizeCode(raw: string): string {
   return raw
     .toUpperCase()
     .replace(/[-_/.]+/g, ' ')
     .replace(/([A-Z])(\d{3}|\dTR)/g, '$1 $2')
+    .replace(new RegExp(`^(${SCHOOLS})([A-Z]{2}) `), '$1 $2 ') // "CASMA 123" -> "CAS MA 123"
     .replace(/\s+/g, ' ')
     .trim();
 }

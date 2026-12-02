@@ -30,39 +30,50 @@ export function parsePrereq(expr: string | undefined): PNode | null {
   const toks = tokenize(expr);
   let i = 0;
 
-  const parseOr = (): PNode => {
+  // Malformed input (a dangling "&", empty parentheses, …) drops the empty operand
+  // instead of producing a blank atom.
+  const group = (t: 'and' | 'or', parts: (PNode | null)[]): PNode | null => {
+    const kids = parts.filter((k): k is PNode => k !== null);
+    return kids.length === 0 ? null : kids.length === 1 ? kids[0] : { t, kids };
+  };
+  const parseOr = (): PNode | null => {
     const kids = [parseAnd()];
     while (toks[i] === '|') {
       i++;
       kids.push(parseAnd());
     }
-    return kids.length === 1 ? kids[0] : { t: 'or', kids };
+    return group('or', kids);
   };
-  const parseAnd = (): PNode => {
+  const parseAnd = (): PNode | null => {
     const kids = [parseAtom()];
     while (toks[i] === '&') {
       i++;
       kids.push(parseAtom());
     }
-    return kids.length === 1 ? kids[0] : { t: 'and', kids };
+    return group('and', kids);
   };
-  const parseAtom = (): PNode => {
-    const tok = toks[i++];
+  const parseAtom = (): PNode | null => {
+    const tok = toks[i];
+    if (tok === undefined || tok === ')' || tok === '&' || tok === '|') return null;
+    i++;
     if (tok === '(') {
       const n = parseOr();
       if (toks[i] === ')') i++;
       return n;
     }
-    const raw = (tok ?? '').trim();
-    const concurrent = raw.startsWith('~');
-    return { t: 'atom', code: raw.replace(/^~\s*/, '').replace(/\s+/g, ' ').toUpperCase(), concurrent };
+    const concurrent = tok.startsWith('~');
+    const code = tok.replace(/^~\s*/, '').replace(/\s+/g, ' ').toUpperCase();
+    return code ? { t: 'atom', code, concurrent } : null;
   };
 
-  try {
-    return parseOr();
-  } catch {
-    return null;
+  // Skip stray closing parentheses so the rest of the expression is still read.
+  const parts: (PNode | null)[] = [];
+  while (i < toks.length) {
+    const before = i;
+    parts.push(parseOr());
+    if (i === before || toks[i] === ')') i++;
   }
+  return group('and', parts);
 }
 
 const RANK: Record<PStatus, number> = { ok: 2, late: 1, missing: 0 };

@@ -82,7 +82,8 @@ def fetch(url: str) -> str | None:
     key = re.sub(r'[^A-Za-z0-9]+', '_', url.replace(BASE, ''))[:180] + '.html'
     path = CACHE / key
     if path.exists():
-        return path.read_text(encoding='utf-8', errors='replace')
+        # An empty cache file records a 404.
+        return path.read_text(encoding='utf-8', errors='replace') or None
     for attempt in range(3):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': UA})
@@ -93,6 +94,7 @@ def fetch(url: str) -> str | None:
             return body
         except urllib.error.HTTPError as e:
             if e.code == 404:
+                path.write_text('', encoding='utf-8')
                 return None
             time.sleep(2 * (attempt + 1))
         except Exception:
@@ -132,7 +134,7 @@ def extract_codes(text: str, default_school: str | None, known: set[str] | None 
     last_school = default_school
     last_dept = None
     tokens = re.finditer(
-        rf'\b(?:({SCHOOL_CODES})\s?([A-Z]{{2}})\s?(\d{{3}})|([A-Z]{{2}})\s?(\d{{3}})|(\d{{3}}))\b', text)
+        rf'\b(?:({SCHOOL_CODES})\s?([A-Z]{{2}})\s?(\d{{3}}[A-Z]?)|([A-Z]{{2}})\s?(\d{{3}}[A-Z]?)|(\d{{3}}))\b', text)
     prev_end = -100
     for m in tokens:
         if m.group(1):
@@ -382,6 +384,109 @@ def parse_course_li(href: str, strong: str, body: str) -> dict | None:
     return entry
 
 
+# Bulletin URL directory for each school code (course pages live at /academics/<dir>/courses/<slug>/).
+SCHOOL_DIRS = {
+    'CAS': 'cas', 'CDS': 'cds', 'CFA': 'cfa', 'CGS': 'cgs', 'COM': 'com', 'ENG': 'eng', 'KHC': 'khc',
+    'MET': 'met', 'QST': 'questrom', 'SAR': 'sar', 'SHA': 'sha', 'WED': 'wheelock', 'SPH': 'sph',
+    'SSW': 'ssw', 'HUB': 'hub', 'GMS': 'gms', 'STH': 'sth', 'LAW': 'law',
+}
+
+
+def fetch_course_page(code: str) -> dict | None:
+    """Parse a single course page. Some departments (e.g. CAS Chemistry) have course
+    pages but are missing from their school's course listing."""
+    school, dept, num = code.split(' ')
+    d = SCHOOL_DIRS.get(school)
+    if not d:
+        return None
+    page = fetch(f'{BASE}/{d}/courses/{school.lower()}-{dept.lower()}-{num.lower()}/')
+    if not page:
+        return None
+    h1 = re.search(r"<h1>([^<]*)</h1>\s*<h2>([^<]*)</h2>", page)
+    content = re.search(r'<div id="course-content">(.*?)<div class="cf-course">', page, re.S)
+    if not h1 or not content or text_of(h1.group(2)) != code:
+        return None
+    body = content.group(1)
+    hub = re.search(r'<div class="cf-hub-ind">.*?</ul>\s*</div>', body, re.S)
+    desc = re.search(r'<p>(.*?)</p>', body, re.S)
+    # Rebuild it in listing form: description first, then the Hub block.
+    li_body = (desc.group(1) if desc else '') + (hub.group(0) if hub else '')
+    entry = parse_course_li('', f'{code}: {text_of(h1.group(1))}', li_body)
+    units = re.search(r'<dt>Units:</dt>\s*<dd>\s*([\d.]+)\s*</dd>', body)
+    if entry and units:
+        u = float(units.group(1))
+        u = int(u) if u.is_integer() else u
+        if u != 4:
+            entry['credits'] = u
+        else:
+            entry.pop('credits', None)
+    return entry
+
+
+def prereq_atoms(expr: str) -> list[str]:
+    return re.findall(r'[A-Z]{3} [A-Z]{2} \d{3}', expr or '')
+
+
+def fix_prereq_schools(courses: dict[str, dict]) -> int:
+    """Short codes in prose inherit the course's school ("EK 103" in a CAS course
+    becomes "CAS EK 103"). When that code doesn't exist but the same dept+number exists
+    under exactly one other school, use that one."""
+    by_short: dict[str, list[str]] = {}
+    for c in courses:
+        by_short.setdefault(c.split(' ', 1)[1], []).append(c)
+    fixed = 0
+    for e in courses.values():
+        expr = e.get('prereq')
+        if not expr:
+            continue
+
+        def sub(m):
+            nonlocal fixed
+            code = m.group(0)
+            if code in courses:
+                return code
+            alts = by_short.get(code.split(' ', 1)[1], [])
+            if len(alts) == 1:
+                fixed += 1
+                return alts[0]
+            return code
+        e['prereq'] = re.sub(r'[A-Z]{3} [A-Z]{2} \d{3}', sub, expr)
+    return fixed
+
+
+def backfill_courses(courses: dict[str, dict], wanted: set[str], rounds: int = 3) -> int:
+    """Fetch individual pages for referenced codes missing from the listings
+    (and then for the prerequisites of what was fetched)."""
+    added = 0
+    tried: set[str] = set()
+    for _ in range(rounds):
+        todo = sorted(c for c in wanted if c not in courses and c not in tried)
+        if not todo:
+            break
+        print(f'backfill: fetching {len(todo)} course pages missing from the listings', flush=True)
+        wanted = set()
+        for code in todo:
+            tried.add(code)
+            e = fetch_course_page(code)
+            if e:
+                courses[code] = e
+                added += 1
+                wanted.update(prereq_atoms(e.get('prereq', '')))
+    return added
+
+
+def referenced_codes(courses: dict[str, dict]) -> set[str]:
+    """Codes named in prerequisites and in the hand-written data files."""
+    out: set[str] = set()
+    for e in courses.values():
+        out.update(prereq_atoms(e.get('prereq', '')))
+    for f in ('courses.ts', 'programs.ts'):
+        p = ROOT / 'src' / 'data' / f
+        if p.exists():
+            out.update(m.group(0) for m in re.finditer(r"\b(?:%s) [A-Z]{2} \d{3}\b" % SCHOOL_CODES, p.read_text()))
+    return out
+
+
 def scrape_courses() -> list[dict]:
     courses: dict[str, dict] = {}
     for school in COURSE_SCHOOLS:
@@ -403,6 +508,10 @@ def scrape_courses() -> list[dict]:
             if p % 20 == 0:
                 print(f'  {school}: page {p}/{last}', flush=True)
         print(f'{school}: {len(courses) - n_before} courses ({last} pages)', flush=True)
+    fix_prereq_schools(courses)
+    added = backfill_courses(courses, referenced_codes(courses))
+    n = fix_prereq_schools(courses)
+    print(f'backfill: added {added} courses; re-pointed {n} prerequisite codes to the right school')
     return sorted(courses.values(), key=lambda c: c['code'])
 
 # ---------------------------------------------------------------------------
@@ -460,6 +569,15 @@ class TreeBuilder(HTMLParser):
 
 def count_in(text: str) -> int | None:
     t = text.lower()
+    # "any 8 units of …" / "12 units from the following": units, not courses (4 units per course).
+    um = re.search(
+        r'\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|sixteen|twenty|\d{1,2})\s+'
+        r'(?:total\s+|additional\s+|more\s+)?(?:units|credits)\b(?!\s*\))', t)
+    if um:
+        w = um.group(1)
+        n = int(w) if w.isdigit() else {**NUM_WORDS, 'sixteen': 16, 'twenty': 20}.get(w)
+        if n and n <= 24 and not re.search(r'\b\d{1,2}\s*-?\s*units?\s+courses?\b|\bfour-unit\b|\b4-unit\b', t[:um.start()]):
+            return max(1, -(-n // 4))
     m = re.search(
         r'\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})\b'
         r'\s+(?:additional\s+|more\s+|other\s+|further\s+|elective\s+|upper[- ]level\s+|advanced\s+|required\s+|4-unit\s+|four-unit\s+)*'
@@ -537,7 +655,13 @@ def program_from_page(url: str, school: str, body: str) -> dict | None:
 
     def flush_pending():
         p = state['pending']
-        if p and p['options']:
+        if p and p['options'] and p['count'] > len(p['options']):
+            # A summary line ("six 4-unit courses, as follows:") followed by fewer listed
+            # courses than it counts: the listed ones are required; the total is a note.
+            notes.append(p['label'])
+            for c in p['options']:
+                state['section']['reqs'].append({'id': rid(), 'label': c, 'count': 1, 'options': [c]})
+        elif p and p['options']:
             state['section']['reqs'].append({
                 'id': rid(), 'label': p['label'], 'count': p['count'], 'options': p['options']})
         elif p:
@@ -602,7 +726,7 @@ def program_from_page(url: str, school: str, body: str) -> dict | None:
                 sec['reqs'].append({'id': rid(), 'label': label, 'count': n, 'match': match})
                 return
         if codes:
-            if state['pending'] is not None and (len(codes) <= 2):
+            if state['pending'] is not None and (len(codes) <= 2 or is_crosslisted(line)):
                 state['pending']['options'].extend(c for c in codes if c not in state['pending']['options'])
                 return
             if n and n >= 1 and len(codes) > 1 and not re.search(r'\band\b', line.split(':')[0]) or (n and len(codes) > n):
@@ -656,9 +780,9 @@ def program_from_page(url: str, school: str, body: str) -> dict | None:
                 singles = [extract_codes(li.text(), default_school) for li in lis]
                 title = state['section']['title']
                 if (state['pending'] is None and not state['skip'] and len(lis) >= 5
-                        and all(len(x) == 1 for x in singles)
+                        and all(len(x) == 1 or (x and is_crosslisted(li.text())) for x, li in zip(singles, lis))
                         and not re.search(r'requir|core|prerequisite|foundation', title, re.I)):
-                    opts = dedupe([x[0] for x in singles])
+                    opts = dedupe([code for x in singles for code in x])
                     state['section']['reqs'].append({'id': rid(), 'label': f'One course from: {title}', 'count': 1, 'options': opts})
                     for li in lis:
                         for cm in re.finditer(rf'\b({SCHOOL_CODES})\s+([A-Z]{{2}})\s+(\d{{3}})\b[^()]*?\((\d)\s*units?\)', li.text()):
@@ -745,6 +869,19 @@ def program_from_page(url: str, school: str, body: str) -> dict | None:
     return prog
 
 
+def is_crosslisted(line: str) -> bool:
+    """One course under several numbers: "CAS JS 367/CI 387/XL 387 The Holocaust Through Film",
+    "CAS WS 241 Sociology of Gender (also offered as CAS SO 241)"."""
+    if re.search(r'\balso offered as\b|\bcross-?listed\b', line, re.I):
+        return True
+    # Only the codes part (titles may contain "and"/"or").
+    last = None
+    for last in re.finditer(r'\b(?:(?:%s)\s+)?[A-Z]{2}\s?\d{3}[A-Z]?\b' % SCHOOL_CODES, line):
+        pass
+    head = line[:last.end()] if last else line
+    return '/' in head and not re.search(r'\b(?:or|and)\b|,|;', head)
+
+
 def guess_prefixes(url: str, school: str) -> list[str] | None:
     return None
 
@@ -804,6 +941,8 @@ def scrape_programs() -> tuple[list[dict], dict[str, int]]:
             if not p:
                 print(f'  - no requirements parsed: {label}')
                 continue
+            if SKIP_TITLE.search(p['name']):
+                continue  # combined BA/MA etc. (link text didn't say so, the page title does)
             all_credits.update(p.pop('_credits', {}))
             programs[url] = p
     return sorted(programs.values(), key=lambda p: (p['kind'], p['name'])), all_credits
@@ -824,8 +963,13 @@ def main():
         print(f'wrote {len(programs)} programs')
         # Fold unit counts printed on program pages into the course file.
         cpath = OUT / 'courses.json'
-        if cpath.exists() and credits:
-            courses = json.loads(cpath.read_text())
+        if cpath.exists():
+            by_code = {c['code']: c for c in json.loads(cpath.read_text())}
+            wanted = {o for p in programs for s in p['sections'] for r in s['reqs'] for o in r.get('options', [])}
+            added = backfill_courses(by_code, wanted)
+            fix_prereq_schools(by_code)
+            print(f'backfill: added {added} courses named by program pages')
+            courses = sorted(by_code.values(), key=lambda c: c['code'])
             changed = 0
             for c in courses:
                 u = credits.get(c['code'])
