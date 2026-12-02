@@ -1,0 +1,209 @@
+import { ALL_PROGRAMS, AUTO_MAJORS, AUTO_MINORS, BSBA_ID, CONCENTRATIONS, VERIFIED_MAJORS, VERIFIED_MINORS } from '../data/programs';
+import { defaultChoices, warnings } from '../lib/audit';
+import { GLOBAL_GATEWAY_START, STANDARD_START, uid, withStart } from '../lib/state';
+import { graduationTerm, termLabel } from '../lib/terms';
+import type { Program, SelectedProgram } from '../types';
+import { usePlanner } from './ctx';
+
+const SCHOOL_NAMES: Record<string, string> = {
+  CAS: 'Arts & Sciences (CAS)', QST: 'Questrom', CDS: 'Computing & Data Sciences', CFA: 'Fine Arts (CFA)',
+  COM: 'Communication (COM)', ENG: 'Engineering (ENG)', SAR: 'Sargent (SAR)', SHA: 'Hospitality (SHA)',
+  WED: 'Wheelock (WED)', SPH: 'Public Health (SPH)', MET: 'Metropolitan (MET)', CGS: 'General Studies (CGS)',
+  SSW: 'Social Work (SSW)', KHC: 'Kilachand (KHC)', Pardee: 'Pardee School',
+};
+
+function ProgramPicker({ verified, auto, label }: { verified: Program[]; auto: Program[]; label: string }) {
+  const { state, update } = usePlanner();
+  const taken = new Set(state.programs.map((p) => p.programId));
+  const v = verified.filter((p) => !taken.has(p.id));
+  const a = auto.filter((p) => !taken.has(p.id));
+  if (!v.length && !a.length) return null;
+  const bySchool = new Map<string, Program[]>();
+  for (const p of a) bySchool.set(p.school, [...(bySchool.get(p.school) ?? []), p]);
+  const schools = [...bySchool.keys()].sort((x, y) => (SCHOOL_NAMES[x] ?? x).localeCompare(SCHOOL_NAMES[y] ?? y));
+  const short = (n: string) => n.replace(/^Minor in /, '');
+  return (
+    <select
+      className="add-select"
+      value=""
+      onChange={(e) => {
+        const p = ALL_PROGRAMS[e.target.value];
+        if (!p) return;
+        update((s) => ({ ...s, programs: [...s.programs, { uid: uid(), programId: p.id, choices: defaultChoices(p) }] }));
+      }}
+    >
+      <option value="">{label}</option>
+      {v.length > 0 && (
+        <optgroup label="✓ Verified requirements">
+          {v.map((p) => (
+            <option key={p.id} value={p.id}>
+              {short(p.name)}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {schools.map((sch) => (
+        <optgroup key={sch} label={`${SCHOOL_NAMES[sch] ?? sch}: auto-imported`}>
+          {bySchool
+            .get(sch)!
+            .sort((x, y) => x.name.localeCompare(y.name))
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {short(p.name)}
+              </option>
+            ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
+function SelectedRow({ sel }: { sel: SelectedProgram }) {
+  const { update, programResults } = usePlanner();
+  const p = ALL_PROGRAMS[sel.programId];
+  if (!p) return null;
+  const res = programResults.find((r) => r.sel.uid === sel.uid);
+  const pct = res && res.total ? Math.round((res.done / res.total) * 100) : null;
+  const choices = { ...defaultChoices(p), ...sel.choices };
+  const visibleChoices = (p.choices ?? []).filter((c) => c.id === 'track' || choices.track === 'applied');
+
+  return (
+    <div className="sel-prog">
+      <div className="sel-head">
+        <span className="sel-name">
+          {p.name}
+          {p.auto && <span className="auto-badge" title="Requirements auto-imported from the Bulletin. Double-check them.">auto</span>}
+        </span>
+        {pct != null && <span className="sel-pct">{pct}%</span>}
+        <button
+          className="icon-btn"
+          title="Remove"
+          onClick={() => update((s) => ({ ...s, programs: s.programs.filter((x) => x.uid !== sel.uid) }))}
+        >
+          ×
+        </button>
+      </div>
+      {visibleChoices.map((c) => (
+        <label key={c.id} className="choice">
+          {c.label}
+          <select
+            value={choices[c.id]}
+            onChange={(e) =>
+              update((s) => ({
+                ...s,
+                programs: s.programs.map((x) =>
+                  x.uid === sel.uid ? { ...x, choices: { ...choices, [c.id]: e.target.value } } : x,
+                ),
+              }))
+            }
+          >
+            {c.options.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      {pct != null && (
+        <div className="bar thin">
+          <div className="bar-fill" style={{ width: `${pct}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Sidebar() {
+  const { state, update, built } = usePlanner();
+  const sel = state.programs.map((s) => ({ s, p: ALL_PROGRAMS[s.programId] })).filter((x) => x.p);
+  const majors = sel.filter((x) => x.p.kind === 'major');
+  const concs = sel.filter((x) => x.p.kind === 'concentration');
+  const minors = sel.filter((x) => x.p.kind === 'minor');
+  const hasBSBA = majors.some((x) => x.p.id === BSBA_ID);
+  const warns = warnings(state, built);
+  const grad = graduationTerm(state.terms);
+  const years = Array.from({ length: 6 }, (_, i) => 2025 + i);
+
+  return (
+    <aside className="sidebar">
+      <section>
+        <h3>Start term</h3>
+        <label className="toggle gg">
+          <input
+            type="checkbox"
+            checked={state.globalGateway}
+            onChange={(e) =>
+              update((s) =>
+                e.target.checked
+                  ? withStart(s, GLOBAL_GATEWAY_START.season, GLOBAL_GATEWAY_START.year, true)
+                  : withStart(s, STANDARD_START.season, STANDARD_START.year, false),
+              )
+            }
+          />
+          <span>
+            <b>CAS Global Gateway Program</b>
+            <br />
+            <span className="muted small">Starts on campus in Spring 2027</span>
+          </span>
+        </label>
+        <div className="form-row">
+          <select
+            value={state.startSeason}
+            onChange={(e) => update((s) => withStart(s, e.target.value as 'Fall' | 'Spring', s.startYear, s.globalGateway))}
+          >
+            <option>Fall</option>
+            <option>Spring</option>
+          </select>
+          <select
+            value={state.startYear}
+            onChange={(e) => update((s) => withStart(s, s.startSeason, Number(e.target.value), s.globalGateway))}
+          >
+            {years.map((y) => (
+              <option key={y}>{y}</option>
+            ))}
+          </select>
+        </div>
+        {grad && <div className="muted small">Last semester in plan: {termLabel(grad)}</div>}
+      </section>
+
+      <section>
+        <h3>Majors</h3>
+        {majors.map(({ s }) => (
+          <SelectedRow key={s.uid} sel={s} />
+        ))}
+        <ProgramPicker verified={VERIFIED_MAJORS} auto={AUTO_MAJORS} label="+ Add a major…" />
+      </section>
+
+      {(hasBSBA || concs.length > 0) && (
+        <section>
+          <h3>Questrom concentrations</h3>
+          {concs.map(({ s }) => (
+            <SelectedRow key={s.uid} sel={s} />
+          ))}
+          <ProgramPicker verified={CONCENTRATIONS} auto={[]} label="+ Add a concentration…" />
+          <div className="muted small">Uses the five-course model for students entering Fall 2025 or later.</div>
+        </section>
+      )}
+
+      <section>
+        <h3>Minors</h3>
+        {minors.map(({ s }) => (
+          <SelectedRow key={s.uid} sel={s} />
+        ))}
+        <ProgramPicker verified={VERIFIED_MINORS} auto={AUTO_MINORS} label="+ Add a minor…" />
+      </section>
+
+      {warns.length > 0 && (
+        <section>
+          <h3>Heads up</h3>
+          <ul className="warns">
+            {warns.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </aside>
+  );
+}

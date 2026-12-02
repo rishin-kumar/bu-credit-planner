@@ -1,0 +1,224 @@
+import { useState } from 'react';
+import { creditsByTerm, prereqReport, UNSCHEDULED_INDEX, type ChipStatus, type Item } from '../lib/audit';
+import { getCourse } from '../lib/codes';
+import { uid } from '../lib/state';
+import { makeTerm, nextRegularTerm, sortTerms, termLabel } from '../lib/terms';
+import type { Term } from '../types';
+import { UNSCHEDULED } from '../types';
+import { CourseSearch } from './CourseSearch';
+import { usePlanner } from './ctx';
+
+const STATUS_TEXT: Record<ChipStatus, string> = {
+  ok: 'Prerequisites satisfied by earlier courses',
+  late: 'Prerequisite is in your plan but not in an earlier term (or class standing not met yet)',
+  missing: 'Prerequisite missing from your entire plan',
+  unknown: 'Prerequisites not in the database. Click to add them.',
+  unscheduled: 'Not scheduled yet',
+};
+
+export function CourseChip({ item }: { item: Item }) {
+  const { state, built, openCourse, usage } = usePlanner();
+  const course = getCourse(item.code, state);
+  const rep = prereqReport(course, item.termIndex, built);
+  const dup = built.duplicates.some((d) => d.code === item.code);
+  const used = usage.get(item.code);
+  const tip = [
+    `${item.code}: ${course.title}`,
+    STATUS_TEXT[rep.status],
+    ...rep.atoms.filter((a) => a.status !== 'ok').map((a) => `• ${a.code}: ${a.status === 'missing' ? 'not in plan' : `in ${a.where} (too late)`}`),
+    rep.standing && rep.standing.have < rep.standing.need
+      ? `• Needs ${rep.standing.label} standing (${rep.standing.need} cr); you'll have ${rep.standing.have}`
+      : '',
+    used?.length ? `Counts toward: ${used.join('; ')}` : 'Not counting toward any selected program requirement',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  return (
+    <div
+      className={`chip chip-${rep.status}${dup ? ' chip-dup' : ''}`}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData('text/plain', item.plannedUid ?? '');
+        e.dataTransfer.effectAllowed = 'move';
+      }}
+      onClick={() => openCourse({ code: item.code, plannedUid: item.plannedUid })}
+      title={tip}
+    >
+      <div className="chip-top">
+        <span className="chip-code">{item.code}</span>
+        <span className="chip-cr">{item.credits}</span>
+      </div>
+      <div className="chip-title">{course.title}</div>
+      <div className="chip-tags">
+        {item.hub.map((h) => (
+          <span key={h} className="hub-tag">
+            {h}
+          </span>
+        ))}
+        {!item.hubKnown && <span className="hub-tag hub-unknown">Hub ?</span>}
+        {used?.length ? <span className="use-dot" title={used.join('; ')}>✓ req</span> : null}
+      </div>
+    </div>
+  );
+}
+
+function AddCourseInput({ termId }: { termId: string }) {
+  const { addCourse } = usePlanner();
+  return <CourseSearch className="add-input" onPick={(code) => addCourse(code, termId)} />;
+}
+
+function TermCard({ term, index, credits }: { term: Term | null; index: number; credits: number }) {
+  const { built, update } = usePlanner();
+  const [over, setOver] = useState(false);
+  const id = term?.id ?? UNSCHEDULED;
+  const items = built.all.filter((i) => i.source === 'plan' && i.termIndex === index);
+  const regular = term && (term.season === 'Fall' || term.season === 'Spring');
+  const load = !regular || credits === 0 ? '' : credits > 18 ? 'over' : credits < 12 ? 'under' : 'good';
+
+  return (
+    <div
+      className={`term${over ? ' drop' : ''}${term ? '' : ' term-unsched'}${term?.season.startsWith('Summer') ? ' term-summer' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const pu = e.dataTransfer.getData('text/plain');
+        if (pu) update((s) => ({ ...s, planned: s.planned.map((p) => (p.uid === pu ? { ...p, termId: id } : p)) }));
+      }}
+    >
+      <div className="term-head">
+        <span className="term-name">{term ? termLabel(term) : 'Unscheduled'}</span>
+        <span className={`term-cr load-${load}`}>{credits} cr</span>
+        {term && (
+          <button
+            className="icon-btn"
+            title="Remove this term (its courses move to Unscheduled)"
+            onClick={() => {
+              if (items.length && !confirm(`Remove ${termLabel(term)}? Its ${items.length} course(s) move to Unscheduled.`)) return;
+              update((s) => ({
+                ...s,
+                terms: s.terms.filter((t) => t.id !== term.id),
+                planned: s.planned.map((p) => (p.termId === term.id ? { ...p, termId: UNSCHEDULED } : p)),
+              }));
+            }}
+          >
+            ×
+          </button>
+        )}
+      </div>
+      <div className="term-body">
+        {items.map((it) => (
+          <CourseChip key={it.key} item={it} />
+        ))}
+      </div>
+      <AddCourseInput termId={id} />
+    </div>
+  );
+}
+
+export function Planner() {
+  const { state, built, update } = usePlanner();
+  const terms = sortTerms(state.terms);
+  const byTerm = creditsByTerm(built);
+
+  // Group terms into plan years: a year starts with the start season.
+  const groups: { label: string; key: number; terms: { t: Term; i: number }[] }[] = [];
+  terms.forEach((t, i) => {
+    const key =
+      state.startSeason === 'Fall' ? (t.season === 'Fall' ? t.year : t.year - 1) : t.year;
+    let g = groups.find((x) => x.key === key);
+    if (!g) {
+      g = { label: '', key, terms: [] };
+      groups.push(g);
+    }
+    g.terms.push({ t, i });
+  });
+  groups.sort((a, b) => a.key - b.key);
+  groups.forEach((g, n) => {
+    g.label = state.startSeason === 'Fall' ? `Year ${n + 1} · ${g.key}–${String(g.key + 1).slice(2)}` : `Year ${n + 1} · ${g.key}`;
+  });
+
+  const preBU = built.all.filter((i) => i.source !== 'plan');
+  const preCredits = preBU.reduce((s, i) => s + i.credits, 0);
+
+  const addSummer = (key: number) => {
+    const year = state.startSeason === 'Fall' ? key + 1 : key;
+    update((s) => {
+      const has1 = s.terms.some((t) => t.id === makeTerm('Summer 1', year).id);
+      const has2 = s.terms.some((t) => t.id === makeTerm('Summer 2', year).id);
+      if (has1 && has2) return s;
+      return { ...s, terms: [...s.terms, makeTerm(has1 ? 'Summer 2' : 'Summer 1', year)] };
+    });
+  };
+
+  return (
+    <div className="planner">
+      <div className="legend">
+        <span className="lg lg-ok">Prereqs taken earlier</span>
+        <span className="lg lg-late">Prereq in plan but not earlier / standing</span>
+        <span className="lg lg-missing">Prereq missing from plan</span>
+        <span className="lg lg-unknown">Prereqs unknown</span>
+        <span className="muted">Drag courses between terms. Click a course for details or to edit it.</span>
+      </div>
+
+      {preBU.length > 0 && (
+        <div className="pre-bu">
+          <b>Before BU</b> (AP / transfer): {preCredits} credits:{' '}
+          {preBU.map((i) => (
+            <span key={i.key} className="pre-tag" title={i.termLabel}>
+              {i.code}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {groups.map((g) => {
+        const hasBothSummers = g.terms.filter(({ t }) => t.season.startsWith('Summer')).length >= 2;
+        return (
+          <div key={g.key} className="year-row">
+            <div className="year-label">
+              <span>{g.label}</span>
+              {!hasBothSummers && (
+                <button className="btn-link" onClick={() => addSummer(g.key)}>
+                  + summer term
+                </button>
+              )}
+            </div>
+            <div className="year-terms">
+              {g.terms.map(({ t, i }) => (
+                <TermCard key={t.id} term={t} index={i} credits={byTerm.get(i) ?? 0} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+
+      <div className="planner-actions">
+        <button
+          className="btn"
+          onClick={() => update((s) => ({ ...s, terms: [...s.terms, nextRegularTerm(s.terms)] }))}
+        >
+          + Add semester at end
+        </button>
+      </div>
+
+      {(
+        <div className="year-row">
+          <div className="year-label">
+            <span>Unscheduled / wishlist</span>
+          </div>
+          <div className="year-terms">
+            <TermCard term={null} index={UNSCHEDULED_INDEX} credits={byTerm.get(UNSCHEDULED_INDEX) ?? 0} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const newPlanned = (code: string, termId: string) => ({ uid: uid(), code, termId });
