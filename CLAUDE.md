@@ -82,7 +82,9 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
    - Transfer/Other: the code as shown on the BU transcript (e.g. `QST MK-2TR` becomes `QST MK 2TR`), credits,
      optional "Counts as BU course", optional Hub units. Each entry shows which requirements it's counting toward.
 10. **Start term / CAS Global Gateway / CGS**: the default start is Fall 2026. The Global Gateway checkbox sets the
-    start to Spring 2027, and unchecking it reverts to Fall 2026. You can also choose any season/year. Regenerating
+    start to Spring 2027 with **7** semesters (graduating Spring 2030, since Global Gateway students get credit for
+    the fall before and graduate with their class), and unchecking it reverts to Fall 2026 with 8. Semesters added
+    with "+ Add semester at end" are kept on top of either default. You can also choose any season/year. Regenerating
     terms keeps courses whose term still exists, keeps summers that fall inside the new range, and moves everything
     else to Unscheduled.
     - **College of General Studies checkbox** (`src/lib/cgs.ts`): January start (Spring 2027), adds the CGS summer

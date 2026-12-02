@@ -2,7 +2,7 @@
 import { auditProgram, buildItems, creditTarget, hubAudit, prereqReport, warnings, UNSCHEDULED_INDEX } from '../src/lib/audit';
 import { getCourse, normalizeCode, resolveInput, searchCourses } from '../src/lib/codes';
 import { evalPrereq, parsePrereq, prereqToString } from '../src/lib/prereq';
-import { defaultState, withStart } from '../src/lib/state';
+import { defaultState, migrate, withStart } from '../src/lib/state';
 import { disableCgs, enableCgs, setCgsSummer } from '../src/lib/cgs';
 import { generateTerms, makeTerm, nextRegularTerm, sortTerms } from '../src/lib/terms';
 import { ALL_PROGRAMS } from '../src/data/programs';
@@ -270,6 +270,36 @@ eq(nextRegularTerm(generateTerms('Fall', 2026, 2)).id, '2027-Fall', 'next regula
   ok(warnings(s, buildItems(s)).some((x) => /over 18/.test(x)), 'overload warned');
 }
 
+// ---------------- Global Gateway: 7 semesters ----------------
+{
+  const reg = (st: AppState) => sortTerms(st.terms).filter((t) => !t.season.startsWith('Summer')).map((t) => t.id);
+  let s = defaultState();
+  eq(reg(s).length, 8, 'default: 8 semesters');
+  s.planned.push({ uid: 'f30', code: 'CAS EC 101', termId: '2030-Spring' });
+  s = withStart(s, 'Spring', 2027, true);
+  eq([reg(s).length, reg(s)[0], reg(s).at(-1)], [7, '2027-Spring', '2030-Spring'], 'GG: 7 semesters, Spring 2027–Spring 2030');
+  ok(!s.terms.some((t) => t.id === '2030-Fall'), 'GG: no Fall 2030');
+  eq(s.planned[0].termId, '2030-Spring', 'GG: Spring 2030 course kept');
+  const withFall = { ...s, planned: [...s.planned, { uid: 'x', code: 'CAS EC 102', termId: '2030-Fall' }] };
+  eq(withStart(withFall, 'Spring', 2027, true).planned[1].termId, UNSCHEDULED, 'GG: Fall 2030 course moves to Unscheduled');
+  const off = withStart(s, 'Fall', 2026, false);
+  eq([reg(off).length, reg(off).at(-1)], [8, '2030-Spring'], 'GG off: back to 8 semesters');
+  // A semester the user added (beyond the 8-semester default) is kept across toggles.
+  const added = { ...off, terms: [...off.terms, nextRegularTerm(off.terms)] };
+  eq(reg(added).at(-1), '2030-Fall', 'user can add a 9th semester');
+  eq(reg(withStart(added, 'Spring', 2027, true)).length, 8, 'added semester kept when GG turned on');
+  eq(reg(withStart(withStart(added, 'Spring', 2027, true), 'Fall', 2026, false)).length, 9, 'added semester kept when GG turned off');
+  // A plan saved with GG and the old 8 semesters (empty Fall 2030) loses only that empty term.
+  const legacy: AppState = { ...defaultState(), globalGateway: true, startSeason: 'Spring', startYear: 2027, terms: generateTerms('Spring', 2027, 8) };
+  eq(reg(migrate(legacy)).at(-1), '2030-Spring', 'migrate: empty Fall 2030 dropped');
+  const legacyBusy = { ...legacy, planned: [{ uid: 'q', code: 'CAS EC 101', termId: '2030-Fall' }] };
+  eq(reg(migrate(legacyBusy)).length, 8, 'migrate: Fall 2030 with courses kept');
+  eq(migrate(defaultState()), defaultState(), 'migrate: non-GG untouched');
+  eq(reg(withStart(migrate(legacy), 'Fall', 2026, false)).length, 8, 'migrated legacy GG plan turned off: 8 semesters');
+  // CGS (not Global Gateway) keeps 8 semesters.
+  eq(reg(enableCgs(defaultState())).length, 8, 'CGS: 8 semesters');
+}
+
 // ---------------- default start / CGS ----------------
 {
   const d = defaultState();
@@ -279,7 +309,7 @@ eq(nextRegularTerm(generateTerms('Fall', 2026, 2)).id, '2027-Fall', 'next regula
 {
   let s = defaultState();
   s.planned.push({ uid: 'mine', code: 'CAS EC 101', termId: '2026-Fall' });
-  s = { ...s, globalGateway: true };
+  s = withStart(s, 'Spring', 2027, true);
   s = enableCgs(s);
   const T = sortTerms(s.terms).map((t) => t.id);
   eq([s.cgs, s.globalGateway, s.startSeason, s.startYear], [true, false, 'Spring', 2027], 'CGS: Spring 2027 start, GG off');

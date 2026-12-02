@@ -170,7 +170,7 @@ export function Sidebar() {
           <span>
             <b>CAS Global Gateway Program</b>
             <br />
-            <span className="muted small">Starts on campus in Spring 2027</span>
+            <span className="muted small">Starts on campus in Spring 2027, graduates Spring 2030 (7 semesters)</span>
           </span>
         </label>
         <label className="toggle gg">

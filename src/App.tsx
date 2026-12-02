@@ -10,7 +10,7 @@ import { Sidebar } from './components/Sidebar';
 import { CATALOG } from './data/courses';
 import { auditProgram, buildItems, creditTarget, hubAudit, type ProgramResult } from './lib/audit';
 import { getCourse, resolveInput } from './lib/codes';
-import { defaultState, useAppState } from './lib/state';
+import { defaultState, migrate, useAppState } from './lib/state';
 import { sortTerms, termLabel } from './lib/terms';
 import type { AppState } from './types';
 import { UNSCHEDULED } from './types';
@@ -151,7 +151,7 @@ export default function App() {
           ![s.overrides ?? {}, s.customCourses ?? {}].every(isObj)
         )
           throw new Error('bad plan file');
-        setState({ ...defaultState(), ...s });
+        setState(migrate({ ...defaultState(), ...s }));
       } catch {
         alert("That file isn't a plan exported from this app.");
       }

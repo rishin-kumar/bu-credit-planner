@@ -28,12 +28,24 @@ export function defaultState(): AppState {
   };
 }
 
+/**
+ * Plans saved before Global Gateway got 7 semesters still end in the fall after graduation. Drop that
+ * last semester if it's empty (one with courses is left for the user to decide).
+ */
+export function migrate(s: AppState): AppState {
+  if (!s.globalGateway) return s;
+  const regular = sortTerms(s.terms).filter((t) => t.season === 'Fall' || t.season === 'Spring');
+  const last = regular[regular.length - 1];
+  if (regular.length !== baseSemesters(true) + 1 || !last || s.planned.some((p) => p.termId === last.id)) return s;
+  return { ...s, terms: s.terms.filter((t) => t.id !== last.id) };
+}
+
 function load(): AppState {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as AppState;
-      if (s && s.version === 1) return { ...defaultState(), ...s };
+      if (s && s.version === 1) return migrate({ ...defaultState(), ...s });
     }
   } catch {
     /* ignore */
@@ -55,8 +67,18 @@ export function useAppState() {
  * term when it still exists; summers are kept when they fall inside the new range;
  * everything else moves to "Unscheduled".
  */
+/**
+ * Regular (fall/spring) semesters in a default plan. Global Gateway students start in January but graduate
+ * with their class (Spring 2030), because the program gives them credit for the fall before. So they get 7.
+ */
+export const baseSemesters = (globalGateway: boolean) => (globalGateway ? 7 : 8);
+
 export function withStart(s: AppState, season: 'Fall' | 'Spring', year: number, globalGateway: boolean): AppState {
-  const regularCount = Math.max(8, s.terms.filter((t) => t.season === 'Fall' || t.season === 'Spring').length);
+  // Keep semesters the user added ("+ Add semester at end") beyond the current mode's default.
+  // (Plans saved before Global Gateway got 7 semesters are fixed up by `migrate` on load.)
+  const current = s.terms.filter((t) => t.season === 'Fall' || t.season === 'Spring').length;
+  const extra = Math.max(0, current - baseSemesters(s.globalGateway));
+  const regularCount = baseSemesters(globalGateway) + extra;
   const regular = generateTerms(season, year, regularCount);
   const first = regular[0];
   const last = regular[regular.length - 1];
