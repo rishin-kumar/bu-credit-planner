@@ -1,6 +1,0 @@
-node_modules
-dist
-.DS_Store
-.bulletin-cache
-__pycache__
-release
