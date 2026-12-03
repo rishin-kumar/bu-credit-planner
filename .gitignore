@@ -13,3 +13,6 @@ release/
 # OS / editor clutter
 .DS_Store
 .Rhistory
+
+#Claude Notes
+CLAUDE.md
