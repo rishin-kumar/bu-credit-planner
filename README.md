@@ -20,3 +20,7 @@ Requirements were transcribed from the BU Bulletin in December 2026. Courses bui
 `courses.ts` are referenced by requirements, but their Bulletin page wasn't read, so their Hub units
 and prereqs show as unknown. You can fill those in from the app and the edit is saved.
 Always confirm with your advisor and your official degree audit.
+
+## Author & License
+Created by **Rishin Kumar (rishin-kumar)**.  
+Licensed under the [Apache License, Version 2.0](LICENSE). See the [NOTICE](NOTICE) file for attribution details.
