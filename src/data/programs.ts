@@ -7,6 +7,7 @@ import generatedPrograms from './generated/programs.json';
  *  - BA Economics         https://www.bu.edu/academics/cas/programs/economics/ba
  *  - BA Econ & Math       https://www.bu.edu/academics/cas/programs/economics/ba-mathematics
  *  - Questrom BSBA        https://www.bu.edu/academics/questrom/programs/undergrad/bsba
+ *  - BA Computer Science  https://www.bu.edu/academics/cas/programs/computer-science/ba/ (read 2026-12-03)
  *  - Minors: see each program's `url`.
  */
 
@@ -294,6 +295,57 @@ const ECON_MATH_BA: Program = {
     'Twenty courses total (4 prerequisites + 16 principal). Principal courses need a C or higher.',
     'At most four 200+ level courses may be transferred in after matriculation (EC 101/102, CS 111, MA 123/124, DS 110 not counted).',
     'Honors: EC 401/402 may count as two EC electives (3.7+ major GPA, EC 221–224 first).',
+  ],
+};
+
+// BA in Computer Science: 15 courses in Groups A–D (Bulletin, read 2026-12-03).
+const CS_BA: Program = {
+  id: 'cas-cs-ba',
+  name: 'BA in Computer Science',
+  kind: 'major',
+  school: 'CAS',
+  url: 'https://www.bu.edu/academics/cas/programs/computer-science/ba/',
+  creditTarget: 128,
+  sections: [
+    {
+      title: 'Group A: Foundational courses (all five)',
+      reqs: [req('CAS CS 111'), req('CAS CS 112'), req('CAS CS 131'), req('CAS CS 210'), req('CAS CS 330')],
+    },
+    {
+      title: 'Group B: Formal tools',
+      reqs: [
+        pick(
+          'Two of CS 132, CS 235, CS 237',
+          2,
+          [...CS(132, 235, 237), ...MA(242, 294, 581)],
+          'MA 242 may substitute for CS 132, MA 294 for CS 235, and MA 581 for CS 237.',
+        ),
+      ],
+    },
+    {
+      title: 'Group C: Central topics',
+      reqs: [pick('Two of CS 320, CS 332, CS 350', 2, CS(320, 332, 350), 'Group C courses must be taken at BU.')],
+    },
+    {
+      title: 'Group D: Electives',
+      reqs: [
+        pat(
+          'Six more CS courses at the 300–500 level (to reach 15)',
+          6,
+          { prefixes: ['CAS CS'], min: 300, max: 599 },
+          'Also counts: a CS 132/235/237 not used for Group B, or a Group C course not used there.',
+          CS(132, 235, 237),
+        ),
+      ],
+    },
+  ],
+  notes: [
+    'All 15 major courses need a grade of C or higher.',
+    'Students are expected to know calculus at the level of CAS MA 123.',
+    'Group C courses must be taken at BU and cannot be transferred.',
+    'You may petition to count up to two courses outside CS toward Group D (e.g. CS 600+, MA 500-level, ENG computer engineering), with instructor consent and Undergraduate Director approval.',
+    'No CS major credit for Metropolitan College (MET) courses.',
+    'Honors in the major: two terms of research (CAS CS 401/402), a written document, and an oral presentation.',
   ],
 };
 
@@ -806,7 +858,7 @@ export const CGS_PROGRAM: Program = {
 };
 export const CGS_ID = CGS_PROGRAM.id;
 
-export const VERIFIED_MAJORS: Program[] = [MATH_BA, ECON_BA, ECON_MATH_BA, BSBA];
+export const VERIFIED_MAJORS: Program[] = [MATH_BA, ECON_BA, ECON_MATH_BA, CS_BA, BSBA];
 export const VERIFIED_MINORS: Program[] = MINORS;
 
 // ---------------------------------------------------------------------------

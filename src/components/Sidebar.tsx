@@ -1,61 +1,107 @@
+import { useState } from 'react';
 import { ALL_PROGRAMS, AUTO_MAJORS, AUTO_MINORS, BSBA_ID, CGS_ID, CONCENTRATIONS, VERIFIED_MAJORS, VERIFIED_MINORS } from '../data/programs';
 import { cgsAutoCount, disableCgs, enableCgs, setCgsSummer } from '../lib/cgs';
 import { defaultChoices, warnings } from '../lib/audit';
 import { GLOBAL_GATEWAY_START, STANDARD_START, uid, withStart } from '../lib/state';
 import { graduationTerm, termLabel } from '../lib/terms';
 import type { AppState, Program, SelectedProgram } from '../types';
+import { pickerLabel, programLabel, schoolName } from '../lib/programNames';
 import { usePlanner } from './ctx';
-
-const SCHOOL_NAMES: Record<string, string> = {
-  CAS: 'Arts & Sciences (CAS)', QST: 'Questrom', CDS: 'Computing & Data Sciences', CFA: 'Fine Arts (CFA)',
-  COM: 'Communication (COM)', ENG: 'Engineering (ENG)', SAR: 'Sargent (SAR)', SHA: 'Hospitality (SHA)',
-  WED: 'Wheelock (WED)', SPH: 'Public Health (SPH)', MET: 'Metropolitan (MET)', CGS: 'General Studies (CGS)',
-  SSW: 'Social Work (SSW)', KHC: 'Kilachand (KHC)', Pardee: 'Pardee School',
-};
 
 function ProgramPicker({ verified, auto, label }: { verified: Program[]; auto: Program[]; label: string }) {
   const { state, update } = usePlanner();
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(0);
   const taken = new Set(state.programs.map((p) => p.programId));
-  const v = verified.filter((p) => !taken.has(p.id));
-  const a = auto.filter((p) => !taken.has(p.id));
-  if (!v.length && !a.length) return null;
-  const bySchool = new Map<string, Program[]>();
-  for (const p of a) bySchool.set(p.school, [...(bySchool.get(p.school) ?? []), p]);
-  const schools = [...bySchool.keys()].sort((x, y) => (SCHOOL_NAMES[x] ?? x).localeCompare(SCHOOL_NAMES[y] ?? y));
-  const short = (n: string) => n.replace(/^Minor in /, '');
+  const verifiedIds = new Set(verified.map((p) => p.id));
+  const all = [...verified, ...auto].filter((p) => !taken.has(p.id));
+
+  // Group by school, then sort by subject. Every word typed must appear in the name, degree, or school.
+  const groups = (() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = all.filter((p) => {
+      const hay = `${pickerLabel(p)} ${p.name} ${p.school} ${schoolName(p.school)}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
+    const bySchool = new Map<string, Program[]>();
+    for (const p of hits) bySchool.set(p.school, [...(bySchool.get(p.school) ?? []), p]);
+    return [...bySchool.entries()]
+      .sort(([a], [b]) => schoolName(a).localeCompare(schoolName(b)))
+      .map(([school, ps]) => ({ school, ps: ps.sort((x, y) => pickerLabel(x).localeCompare(pickerLabel(y))) }));
+  })();
+  const flat = groups.flatMap((g) => g.ps);
+  if (!all.length) return null;
+
+  const choose = (p: Program | undefined) => {
+    if (!p) return;
+    update((s) => ({ ...s, programs: [...s.programs, { uid: uid(), programId: p.id, choices: defaultChoices(p) }] }));
+    setQ('');
+    setOpen(false);
+    setHi(0);
+  };
+
+  let n = -1;
   return (
-    <select
-      className="add-select"
-      value=""
-      onChange={(e) => {
-        const p = ALL_PROGRAMS[e.target.value];
-        if (!p) return;
-        update((s) => ({ ...s, programs: [...s.programs, { uid: uid(), programId: p.id, choices: defaultChoices(p) }] }));
-      }}
-    >
-      <option value="">{label}</option>
-      {v.length > 0 && (
-        <optgroup label="✓ Verified requirements">
-          {v.map((p) => (
-            <option key={p.id} value={p.id}>
-              {short(p.name)}
-            </option>
+    <div className="prog-picker">
+      <input
+        value={q}
+        placeholder={label}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setOpen(true);
+          setHi(0);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setOpen(true);
+            setHi((h) => Math.min(h + 1, flat.length - 1));
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setHi((h) => Math.max(h - 1, 0));
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            choose(flat[hi]);
+          } else if (e.key === 'Escape') setOpen(false);
+        }}
+      />
+      {open && (
+        <div className="pp-list">
+          {!flat.length && <div className="pp-empty">No program matches “{q}”.</div>}
+          {groups.map((g) => (
+            <div key={g.school}>
+              <div className="pp-school">{schoolName(g.school)}</div>
+              {g.ps.map((p) => {
+                n++;
+                const i = n;
+                return (
+                  <div
+                    key={p.id}
+                    ref={i === hi ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                    className={`pp-item${i === hi ? ' hi' : ''}`}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      choose(p);
+                    }}
+                    onMouseEnter={() => setHi(i)}
+                  >
+                    {pickerLabel(p)}
+                    {verifiedIds.has(p.id) ? (
+                      <span className="verified-badge" title="Requirements hand-checked against the Bulletin">✓ verified</span>
+                    ) : (
+                      <span className="auto-badge" title="Requirements auto-imported from the Bulletin. Double-check them.">auto</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           ))}
-        </optgroup>
+        </div>
       )}
-      {schools.map((sch) => (
-        <optgroup key={sch} label={`${SCHOOL_NAMES[sch] ?? sch}: auto-imported`}>
-          {bySchool
-            .get(sch)!
-            .sort((x, y) => x.name.localeCompare(y.name))
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {short(p.name)}
-              </option>
-            ))}
-        </optgroup>
-      ))}
-    </select>
+    </div>
   );
 }
 
@@ -81,8 +127,8 @@ function SelectedRow({ sel, removable = true }: { sel: SelectedProgram; removabl
   return (
     <div className="sel-prog">
       <div className="sel-head">
-        <span className="sel-name">
-          {p.name}
+        <span className="sel-name" title={p.name}>
+          {programLabel(p)}
           {p.auto && <span className="auto-badge" title="Requirements auto-imported from the Bulletin. Double-check them.">auto</span>}
         </span>
         {pct != null && <span className="sel-pct">{pct}%</span>}
@@ -228,7 +274,7 @@ export function Sidebar() {
         {majors.map(({ s }) => (
           <SelectedRow key={s.uid} sel={s} />
         ))}
-        <ProgramPicker verified={VERIFIED_MAJORS} auto={AUTO_MAJORS} label="+ Add a major…" />
+        <ProgramPicker verified={VERIFIED_MAJORS} auto={AUTO_MAJORS} label="+ Add a major (type to search)…" />
       </section>
 
       {(hasBSBA || concs.length > 0) && (
@@ -247,7 +293,7 @@ export function Sidebar() {
         {minors.map(({ s }) => (
           <SelectedRow key={s.uid} sel={s} />
         ))}
-        <ProgramPicker verified={VERIFIED_MINORS} auto={AUTO_MINORS} label="+ Add a minor…" />
+        <ProgramPicker verified={VERIFIED_MINORS} auto={AUTO_MINORS} label="+ Add a minor (type to search)…" />
       </section>
 
       {warns.length > 0 && (

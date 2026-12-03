@@ -35,7 +35,10 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
 - `src/lib/terms.ts`: term ids, ordering, generation
 - `src/lib/state.ts`: default state, localStorage hook, `withStart` (start term / Global Gateway)
 - `src/lib/cgs.ts`: College of General Studies toggle (`enableCgs`, `disableCgs`, `setCgsSummer`)
-- `src/components/`: Sidebar, Planner (term cards, course chips), CourseSearch (catalog autocomplete), CourseModal,
+- `src/lib/placement.ts`: the "Courses to place" panel (`coursesToPlace`) and dragging a course out of a term (`unplanCourse`)
+- `src/lib/programNames.ts`: display names ("Computer Science (BA)") and school names for the program picker
+- `src/components/`: Sidebar (searchable program picker), Planner (term cards, course chips), PlacePanel (courses to
+  place + wishlist), CourseSearch (catalog autocomplete), CourseModal,
   Requirements, HubPanel, CreditsPanel, ctx (React context)
 
 ## Features
@@ -44,7 +47,9 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
      prerequisites (parsed into an expression when possible, otherwise the raw Bulletin text is shown), and class standing.
    - Every undergraduate major and minor is available. Programs not hand-verified are auto-imported and marked "auto".
 1. **Majors** (more than one allowed). Verified: BA Mathematics, BA Economics, BA Economics & Mathematics,
-   Questrom BSBA. Auto-imported: every other undergraduate major in the Bulletin, grouped by school in the picker.
+   BA Computer Science (Groups A–D), Questrom BSBA.
+   - The major/minor pickers are type-to-search lists grouped by school. Names show as "Subject (Degree)", e.g.
+     "Computer Science (BA)", "Business Administration (BSBA)", with a "✓ verified" or "auto" badge. Auto-imported: every other undergraduate major in the Bulletin, grouped by school in the picker.
    - Math BA has a Track choice (Pure / Applied / Statistics). Applied also has two focus-area choices.
 2. **Questrom concentrations**: shown only when the BSBA is selected. All 13 use the Fall 2025+ five-course model
    (required course(s) + one Action Learning "X-list" course + "B-list" electives). More than one concentration is allowed.
@@ -57,7 +62,14 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
    - Add a course with the search box: type a code (`MA 225`, `ma225`) or title words. It searches the whole catalog
      (arrow keys + Enter, top 12 results; graduate courses rank lower).
    - Unknown codes open a "create custom course" form (title, credits, prereqs, Hub units).
-   - Drag courses between terms. The "Unscheduled / wishlist" bin is always shown.
+   - Drag courses between terms. The "Unscheduled / wishlist" bin sits at the bottom of the side panel.
+   - **Courses to place** (right-hand panel): for each selected program, the courses it still needs, as draggable chips.
+     "Required" = a requirement with a specific course list and at most 2 alternatives beyond the slots it needs (shown
+     as the main course plus "or …"). "Choose from" = longer pick-N lists (collapsed past 4 options) and patterns
+     (with a search link). Click a chip to pick a term instead of dragging.
+   - Dragging a planned course onto the panel: if a selected program would list it again once it's gone, it's removed
+     from the plan (it reappears in the panel); otherwise it moves to the wishlist.
+   - Drag data types: `application/x-bu-planned` (a planned course's uid) and `application/x-bu-code` (a catalog code).
    - "+ summer term" per year (Summer 1, then Summer 2), "+ Add semester at end", and × to remove a term
      (its courses move to Unscheduled).
    - Each term shows its credit total, colored by load: green 12–18, amber under 12, red over 18.
@@ -96,8 +108,10 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
       student. Turning CGS off removes the auto-added courses, an emptied summer term, and the card, then
       reverts to Fall 2026.
     - Global Gateway and CGS can't both be on: checking one turns the other off.
-11. **Header**: total credits / credit goal (editable custom goal), Hub x/26, planned course count, Export / Import JSON, Reset.
-12. **Warnings ("Heads up" in the sidebar)**: duplicate credit, overload over 18, under full-time (12), BSBA without a
+11. **Look**: BU red (#CC0000) sidebar, styled after the MyBU student portal. The font stack starts with Whitney (the
+    font BU's sites use; licensed, so not bundled: it's used only if installed) and falls back to Helvetica Neue/Arial.
+12. **Header**: total credits / credit goal (editable custom goal), Hub x/26, planned course count, Export / Import JSON, Reset.
+13. **Warnings ("Heads up" in the sidebar)**: duplicate credit, overload over 18, under full-time (12), BSBA without a
     concentration, a concentration without the BSBA, Applied Math with the same focus area chosen twice, transfer
     credits over 68, and CGS with a non-spring start or without its summer term.
 
@@ -178,6 +192,8 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
     count as a note and makes each listed course required.
   - **Cross-listings:** "CAS JS 367/CI 387" and "(also offered as …)" are one course under several numbers.
   - Combined BA/MA programs are skipped by link text and by page title.
+  - Program index pages mix absolute and site-relative links (`/academics/cas/programs/computer-science/ba/`). Both are
+    followed. Before Dec 2026 only absolute links were, which dropped ~80 programs (CS, Psychology, PoliSci BAs, …).
   - Lines the parser couldn't turn into requirements are kept in the program notes ("Not parsed automatically: …").
 
 ## Data conventions (follow these when adding data)

@@ -1,12 +1,17 @@
 import { useState } from 'react';
-import { creditsByTerm, prereqReport, UNSCHEDULED_INDEX, type ChipStatus, type Item } from '../lib/audit';
+import { creditsByTerm, prereqReport, type ChipStatus, type Item } from '../lib/audit';
 import { getCourse } from '../lib/codes';
 import { uid } from '../lib/state';
 import { makeTerm, nextRegularTerm, sortTerms, termLabel } from '../lib/terms';
 import type { Term } from '../types';
 import { UNSCHEDULED } from '../types';
 import { CourseSearch } from './CourseSearch';
+import { PlacePanel } from './PlacePanel';
 import { usePlanner } from './ctx';
+
+/** Drag payloads: a planned course (moved between terms) or a catalog code (added from the side panel). */
+export const DRAG_UID = 'application/x-bu-planned';
+export const DRAG_CODE = 'application/x-bu-code';
 
 const STATUS_TEXT: Record<ChipStatus, string> = {
   ok: 'Prerequisites satisfied by earlier courses',
@@ -39,7 +44,8 @@ export function CourseChip({ item }: { item: Item }) {
       className={`chip chip-${rep.status}${dup ? ' chip-dup' : ''}`}
       draggable
       onDragStart={(e) => {
-        e.dataTransfer.setData('text/plain', item.plannedUid ?? '');
+        e.dataTransfer.setData(DRAG_UID, item.plannedUid ?? '');
+        e.dataTransfer.setData('text/plain', item.code);
         e.dataTransfer.effectAllowed = 'move';
       }}
       onClick={() => openCourse({ code: item.code, plannedUid: item.plannedUid })}
@@ -68,8 +74,8 @@ function AddCourseInput({ termId }: { termId: string }) {
   return <CourseSearch className="add-input" onPick={(code) => addCourse(code, termId)} />;
 }
 
-function TermCard({ term, index, credits }: { term: Term | null; index: number; credits: number }) {
-  const { built, update } = usePlanner();
+export function TermCard({ term, index, credits }: { term: Term | null; index: number; credits: number }) {
+  const { built, update, addCourse } = usePlanner();
   const [over, setOver] = useState(false);
   const id = term?.id ?? UNSCHEDULED;
   const items = built.all.filter((i) => i.source === 'plan' && i.termIndex === index);
@@ -86,8 +92,11 @@ function TermCard({ term, index, credits }: { term: Term | null; index: number; 
       onDragLeave={() => setOver(false)}
       onDrop={(e) => {
         e.preventDefault();
+        e.stopPropagation(); // the wishlist card sits inside the side panel, which has its own drop handler
         setOver(false);
-        const pu = e.dataTransfer.getData('text/plain');
+        const code = e.dataTransfer.getData(DRAG_CODE);
+        if (code) return addCourse(code, id);
+        const pu = e.dataTransfer.getData(DRAG_UID);
         if (pu) update((s) => ({ ...s, planned: s.planned.map((p) => (p.uid === pu ? { ...p, termId: id } : p)) }));
       }}
     >
@@ -121,14 +130,12 @@ function TermCard({ term, index, credits }: { term: Term | null; index: number; 
   );
 }
 
-export function Planner() {
-  const { state, built, update } = usePlanner();
-  const terms = sortTerms(state.terms);
-  const byTerm = creditsByTerm(built);
-
-  // Group terms into academic years (Fall, Spring, then that summer), keyed by the fall's year. With a
-  // January start (Global Gateway, CGS) the first year is just Spring (+ summer), and every later year
-  // lines up with BU's (e.g. CGS sophomore year = Fall 2027 + Spring 2028).
+/**
+ * Group terms into academic years (Fall, Spring, then that summer), keyed by the fall's year. With a January start
+ * (Global Gateway, CGS) the first year is just Spring (+ summer), and every later year lines up with BU's
+ * (e.g. CGS sophomore year = Fall 2027 + Spring 2028).
+ */
+function yearGroups(terms: Term[]) {
   const groups: { label: string; key: number; terms: { t: Term; i: number }[] }[] = [];
   terms.forEach((t, i) => {
     const key = t.season === 'Fall' ? t.year : t.year - 1;
@@ -143,7 +150,23 @@ export function Planner() {
   groups.forEach((g, n) => {
     g.label = `Year ${n + 1} · ${g.key}–${String(g.key + 1).slice(2)}`;
   });
+  return groups;
+}
 
+export function Planner() {
+  return (
+    <div className="planner-layout">
+      <PlannerTerms />
+      <PlacePanel />
+    </div>
+  );
+}
+
+function PlannerTerms() {
+  const { state, built, update } = usePlanner();
+  const terms = sortTerms(state.terms);
+  const byTerm = creditsByTerm(built);
+  const groups = yearGroups(terms);
   const preBU = built.all.filter((i) => i.source !== 'plan');
   const preCredits = preBU.reduce((s, i) => s + i.credits, 0);
 
@@ -164,7 +187,7 @@ export function Planner() {
         <span className="lg lg-late">Prereq in plan but not earlier / standing</span>
         <span className="lg lg-missing">Prereq missing from plan</span>
         <span className="lg lg-unknown">Prereqs unknown</span>
-        <span className="muted">Drag courses between terms. Click a course for details or to edit it.</span>
+        <span className="muted">Drag courses between terms, or back to the side panel to unplan them. Click a course for details.</span>
       </div>
 
       {preBU.length > 0 && (
@@ -208,16 +231,6 @@ export function Planner() {
         </button>
       </div>
 
-      {(
-        <div className="year-row">
-          <div className="year-label">
-            <span>Unscheduled / wishlist</span>
-          </div>
-          <div className="year-terms">
-            <TermCard term={null} index={UNSCHEDULED_INDEX} credits={byTerm.get(UNSCHEDULED_INDEX) ?? 0} />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -909,7 +909,11 @@ def program_links(school: str) -> list[tuple[str, str]]:
     if not body:
         return []
     links = []
-    for href, label in re.findall(r'<a[^>]+href="(https://www\.bu\.edu/academics/[^"]+)"[^>]*>(.*?)</a>', body, re.S):
+    # Program index pages mix absolute and site-relative links (e.g. /academics/cas/programs/computer-science/ba/);
+    # missing the relative ones silently dropped majors like the CS and Psychology BAs.
+    for href, label in re.findall(r'<a[^>]+href="((?:https://www\.bu\.edu)?/academics/[^"#]+)[^"]*"[^>]*>(.*?)</a>', body, re.S):
+        if href.startswith('/'):
+            href = 'https://www.bu.edu' + href
         label = text_of(label)
         if f'/academics/{school}/programs/' not in href and f'/academics/' not in href:
             continue

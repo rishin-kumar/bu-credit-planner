@@ -5,7 +5,9 @@ import { evalPrereq, parsePrereq, prereqToString } from '../src/lib/prereq';
 import { defaultState, migrate, withStart } from '../src/lib/state';
 import { disableCgs, enableCgs, setCgsSummer } from '../src/lib/cgs';
 import { generateTerms, makeTerm, nextRegularTerm, sortTerms } from '../src/lib/terms';
-import { ALL_PROGRAMS } from '../src/data/programs';
+import { ALL_PROGRAMS, MAJORS } from '../src/data/programs';
+import { coursesToPlace, auditAll, placeableCodes, unplanCourse } from '../src/lib/placement';
+import { pickerLabel, programLabel, splitProgramName } from '../src/lib/programNames';
 import { CATALOG, CATALOG_LIST } from '../src/data/courses';
 import { AP_EXAMS, buildAPItems } from '../src/data/ap';
 import { HUB_FIRST_YEAR, HUB_TRANSFER } from '../src/data/hub';
@@ -370,6 +372,39 @@ eq(nextRegularTerm(generateTerms('Fall', 2026, 2)).id, '2027-Fall', 'next regula
   // Wrong start season is warned.
   const bad = withStart(s, 'Fall', 2027, false);
   ok(warnings(bad, buildItems(bad)).some((w) => /CGS starts in January/.test(w)), 'CGS: fall start warned');
+}
+
+// ---------------- program names ----------------
+{
+  eq(programLabel({ name: 'BA in Computer Science', kind: 'major' }), 'Computer Science (BA)', 'name: BA in X');
+  eq(programLabel({ name: 'BS in Data Science', kind: 'major' }), 'Data Science (BS)', 'name: BS in X');
+  eq(programLabel({ name: 'Questrom BSBA (Business Administration)', kind: 'major' }), 'Business Administration (BSBA)', 'name: BSBA');
+  eq(programLabel({ name: 'Minor in Chemistry', kind: 'minor' }), 'Chemistry minor', 'name: minor');
+  eq(pickerLabel({ name: 'Minor in Chemistry', kind: 'minor' }), 'Chemistry', 'picker: minor');
+  eq(splitProgramName({ name: 'Bachelor of Science in Nursing', kind: 'major' }), { subject: 'Nursing', degree: 'BS' }, 'name: Bachelor of Science');
+  // Every major gets a degree suffix and a non-empty subject.
+  const noDegree = MAJORS.filter((p) => !splitProgramName(p).degree).map((p) => p.name);
+  eq(noDegree, [], 'every major name has a degree');
+  ok(MAJORS.some((p) => p.school === 'CAS' && /^Computer Science \(BA\)$/.test(programLabel(p))), 'CS BA is offered');
+}
+
+// ---------------- courses to place / unplanning ----------------
+{
+  const s = plan([['CAS MA 123', 0]], { programs: [{ uid: 'm', programId: 'cas-econ-ba', choices: {} }] });
+  const b = buildItems(s);
+  const g = coursesToPlace(auditAll(s, b), b)[0];
+  ok(g.core.some((c) => c.main[0] === 'CAS EC 101' && c.alts.includes('QST BE 101')), 'place: Econ BA lists EC 101 (or BE 101) as required');
+  ok(!placeableCodes([g]).has('CAS MA 123'), 'place: planned course not offered again');
+
+  // Dragging a required course out removes it, so it reappears in the panel.
+  const s2 = plan([['CAS EC 101', 0], ['CAS WR 120', 0]], { programs: [{ uid: 'm', programId: 'cas-econ-ba', choices: {} }] });
+  const out = unplanCourse(s2, 'u0');
+  eq(out.planned.map((p) => p.code), ['CAS WR 120'], 'unplan: required course removed from plan');
+  const b2 = buildItems(out);
+  ok(placeableCodes(coursesToPlace(auditAll(out, b2), b2)).has('CAS EC 101'), 'unplan: required course back in panel');
+  // A course no program needs goes to the wishlist instead.
+  const out2 = unplanCourse(s2, 'u1');
+  eq(out2.planned.map((p) => [p.code, p.termId]), [['CAS EC 101', s2.planned[0].termId], ['CAS WR 120', UNSCHEDULED]], 'unplan: other course to wishlist');
 }
 
 // ---------------- data integrity ----------------

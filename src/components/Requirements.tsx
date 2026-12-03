@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ProgramResult, ReqResult } from '../lib/audit';
 import { getCourse } from '../lib/codes';
+import { programLabel, schoolName } from '../lib/programNames';
 import { usePlanner } from './ctx';
 
 function describeMatch(rr: ReqResult): string {
@@ -75,14 +76,16 @@ function ReqRow({ rr }: { rr: ReqResult }) {
 export function ProgramCard({ res }: { res: ProgramResult }) {
   const pct = res.total ? Math.round((res.done / res.total) * 100) : 0;
   const title =
-    res.program.name + (res.concentrations.length ? ` · ${res.concentrations.map((c) => c.name).join(' + ')} concentration` : '');
+    programLabel(res.program) +
+    (res.concentrations.length ? ` · ${res.concentrations.map((c) => c.name).join(' + ')} concentration` : '');
   const notes = [...(res.program.notes ?? []), ...res.concentrations.flatMap((c) => c.notes ?? [])];
   return (
     <div className="program">
       <div className="program-head">
         <div>
           <div className="program-kind">
-            {res.program.kind === 'major' ? 'Major' : res.program.kind === 'core' ? 'College requirements' : 'Minor'}
+            {res.program.kind === 'major' ? 'Major' : res.program.kind === 'core' ? 'College requirements' : 'Minor'} ·{' '}
+            {schoolName(res.program.school)}
           </div>
           <h3>{title}</h3>
           {res.program.auto && (
