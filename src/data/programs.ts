@@ -289,13 +289,17 @@ const ECON_MATH_BA: Program = {
       ],
     },
     {
-      title: 'Mathematics & CS core',
+      title: 'Mathematics core',
       reqs: [
-        one('Intro to computer science', [...CS(111), ...DS(110)]),
         one('Multivariate calculus', MA(225, 230)),
         one('Linear algebra', MA(242, 442)),
         req('CAS MA 569'),
       ],
+    },
+    {
+      // The Bulletin lists this under "Mathematics (and Computer Science)": it counts as one of the 7 math courses.
+      title: 'Computer science (counts toward the math courses)',
+      reqs: [one('Intro to computer science', [...CS(111), ...DS(110)])],
     },
     {
       title: 'Mathematics electives',

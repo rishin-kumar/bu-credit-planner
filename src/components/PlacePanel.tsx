@@ -17,17 +17,17 @@
 import { useMemo, useState } from 'react';
 import { UNSCHEDULED_INDEX, creditsByTerm } from '../lib/audit';
 import { getCourse } from '../lib/codes';
-import { coursesToPlace, unplanCourse, type ChoiceReq } from '../lib/placement';
+import { coursesToPlace, type ChoiceReq } from '../lib/placement';
 import { usePlanner } from './ctx';
-import { DRAG_CODE, DRAG_UID, TermCard } from './Planner';
+import { DRAG_CODE, TermCard } from './Planner';
 
 /** A catalog course that isn't in the plan yet: drag it into a term, or click to pick a term. */
-function PlaceChip({ code, note, mini }: { code: string; note?: string; mini?: boolean }) {
+function PlaceChip({ code, note, alt }: { code: string; note?: string; alt?: boolean }) {
   const { state, promptAdd } = usePlanner();
   const c = getCourse(code, state);
   return (
     <div
-      className={`place-chip${mini ? ' mini' : ''}`}
+      className={`place-chip${alt ? ' alt' : ''}`}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData(DRAG_CODE, code);
@@ -37,17 +37,11 @@ function PlaceChip({ code, note, mini }: { code: string; note?: string; mini?: b
       onClick={() => promptAdd(code)}
       title={`${code}: ${c.title}${note ? `\n${note}` : ''}\nDrag into a term, or click to choose one.`}
     >
-      {mini ? (
+      <div className="chip-top">
         <span className="chip-code">{code}</span>
-      ) : (
-        <>
-          <div className="chip-top">
-            <span className="chip-code">{code}</span>
-            <span className="chip-cr">{c.credits}</span>
-          </div>
-          <div className="chip-title">{c.title}</div>
-        </>
-      )}
+        <span className="chip-cr">{c.credits}</span>
+      </div>
+      <div className="chip-title">{c.title}</div>
     </div>
   );
 }
@@ -79,35 +73,17 @@ function ChoiceBlock({ ch }: { ch: ChoiceReq }) {
 }
 
 export function PlacePanel() {
-  const { programResults, built, update } = usePlanner();
-  const [over, setOver] = useState(false);
+  const { programResults, built } = usePlanner();
   const groups = useMemo(() => coursesToPlace(programResults, built), [programResults, built]);
   const byTerm = creditsByTerm(built);
 
   return (
-    <aside
-      className={`place-panel${over ? ' drop' : ''}`}
-      onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes(DRAG_UID)) return;
-        e.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false);
-      }}
-      onDrop={(e) => {
-        setOver(false);
-        const pu = e.dataTransfer.getData(DRAG_UID);
-        if (!pu) return;
-        e.preventDefault();
-        update((s) => unplanCourse(s, pu));
-      }}
-    >
+    <aside className="place-panel">
       <div className="place-head">
         <h3>Courses to place</h3>
         <div className="muted small">
-          Drag a course into a semester. Drag one back here to take it out: required courses return to their program,
-          anything else goes to the wishlist.
+          Drag a course into a semester. To take one out, drop it anywhere outside the semesters: required courses
+          return here, anything else goes to the wishlist.
         </div>
       </div>
 
@@ -130,14 +106,12 @@ export function PlacePanel() {
                       {c.main.map((code) => (
                         <PlaceChip key={code} code={code} note={c.req.label} />
                       ))}
-                      {c.alts.length > 0 && (
-                        <div className="place-alts">
-                          <span className="muted small">or</span>
-                          {c.alts.map((code) => (
-                            <PlaceChip key={code} code={code} note={`${c.req.label} (alternative)`} mini />
-                          ))}
+                      {c.alts.map((code) => (
+                        <div key={code} className="place-alt">
+                          <span className="place-or">or</span>
+                          <PlaceChip code={code} note={`${c.req.label} (alternative)`} alt />
                         </div>
-                      )}
+                      ))}
                     </div>
                   ))}
                 </div>

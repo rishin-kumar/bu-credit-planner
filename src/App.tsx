@@ -49,7 +49,8 @@ function AddDialog({ code, onClose }: { code: string; onClose: () => void }) {
           Course
           {v ? (
             <div className="picked">
-              <b>{resolved}</b> {known ? getCourse(resolved, state).title : '(not in catalog: you can describe it next)'}
+              <b>{resolved}</b>
+              <span>{known ? getCourse(resolved, state).title : '(not in catalog: you can describe it next)'}</span>
               <button className="btn-link" onClick={() => setV('')}>
                 change
               </button>

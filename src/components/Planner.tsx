@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { creditsByTerm, prereqReport, type ChipStatus, type Item } from '../lib/audit';
 import { getCourse } from '../lib/codes';
 import { uid } from '../lib/state';
@@ -23,6 +23,7 @@ import type { Term } from '../types';
 import { UNSCHEDULED } from '../types';
 import { CourseSearch } from './CourseSearch';
 import { PlacePanel } from './PlacePanel';
+import { unplanCourse } from '../lib/placement';
 import { usePlanner } from './ctx';
 
 /** Drag payloads: a planned course (moved between terms) or a catalog code (added from the side panel). */
@@ -63,7 +64,9 @@ export function CourseChip({ item }: { item: Item }) {
         e.dataTransfer.setData(DRAG_UID, item.plannedUid ?? '');
         e.dataTransfer.setData('text/plain', item.code);
         e.dataTransfer.effectAllowed = 'move';
+        document.body.classList.add('dragging-planned');
       }}
+      onDragEnd={() => document.body.classList.remove('dragging-planned')}
       onClick={() => openCourse({ code: item.code, plannedUid: item.plannedUid })}
       title={tip}
     >
@@ -170,16 +173,39 @@ function yearGroups(terms: Term[]) {
 }
 
 export function Planner() {
-  return (
-    <div className="planner-layout">
-      <PlannerTerms />
-      <PlacePanel />
-    </div>
-  );
-}
-
-function PlannerTerms() {
   const { state, built, update } = usePlanner();
+
+  // Dropping a planned course anywhere outside a term takes it out of its term (see unplanCourse): term cards stop
+  // their own drop events, so whatever reaches the document landed somewhere else on the page.
+  useEffect(() => {
+    const isPlanned = (e: DragEvent) => !!e.dataTransfer?.types.includes(DRAG_UID);
+    const over = (e: DragEvent) => {
+      if (!isPlanned(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    };
+    const drop = (e: DragEvent) => {
+      if (!isPlanned(e)) return;
+      e.preventDefault();
+      const pu = e.dataTransfer!.getData(DRAG_UID);
+      if (pu) update((s) => unplanCourse(s, pu));
+    };
+    // A chip moved to another term unmounts before its own dragend fires, so clear the highlight here (capture
+    // phase: term cards stop the drop event from bubbling).
+    const end = () => document.body.classList.remove('dragging-planned');
+    document.addEventListener('dragover', over);
+    document.addEventListener('drop', drop);
+    document.addEventListener('drop', end, true);
+    document.addEventListener('dragend', end, true);
+    return () => {
+      document.removeEventListener('dragover', over);
+      document.removeEventListener('drop', drop);
+      document.removeEventListener('drop', end, true);
+      document.removeEventListener('dragend', end, true);
+      end();
+    };
+  }, [update]);
+
   const terms = sortTerms(state.terms);
   const byTerm = creditsByTerm(built);
   const groups = yearGroups(terms);
@@ -203,7 +229,7 @@ function PlannerTerms() {
         <span className="lg lg-late">Prereq in plan but not earlier / standing</span>
         <span className="lg lg-missing">Prereq missing from plan</span>
         <span className="lg lg-unknown">Prereqs unknown</span>
-        <span className="muted">Drag courses between terms, or back to the side panel to unplan them. Click a course for details.</span>
+        <span className="muted">Drag courses between terms. Drop one anywhere outside the terms to unplan it. Click a course for details.</span>
       </div>
 
       {preBU.length > 0 && (
@@ -217,6 +243,8 @@ function PlannerTerms() {
         </div>
       )}
 
+      <div className="planner-layout">
+      <div className="terms-col">
       {groups.map((g) => {
         const hasBothSummers = g.terms.filter(({ t }) => t.season.startsWith('Summer')).length >= 2;
         return (
@@ -246,7 +274,9 @@ function PlannerTerms() {
           + Add semester at end
         </button>
       </div>
-
+      </div>
+      <PlacePanel />
+      </div>
     </div>
   );
 }

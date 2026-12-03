@@ -63,11 +63,14 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
      (arrow keys + Enter, top 12 results; graduate courses rank lower).
    - Unknown codes open a "create custom course" form (title, credits, prereqs, Hub units).
    - Drag courses between terms. The "Unscheduled / wishlist" bin sits at the bottom of the side panel.
+   - Layout: legend and the "Before BU" bar across the top, then the semesters with the **Courses to place** panel
+     beside them. Year rows stretch their terms to fill the width.
    - **Courses to place** (right-hand panel): for each selected program, the courses it still needs, as draggable chips.
      "Required" = a requirement with a specific course list and at most 2 alternatives beyond the slots it needs (shown
-     as the main course plus "or …"). "Choose from" = longer pick-N lists (collapsed past 4 options) and patterns
+     as the main course plus full-size, draggable "or …" alternatives). "Choose from" = longer pick-N lists (collapsed past 4 options) and patterns
      (with a search link). Click a chip to pick a term instead of dragging.
-   - Dragging a planned course onto the panel: if a selected program would list it again once it's gone, it's removed
+   - Dropping a planned course anywhere outside a term (panel, legend, sidebar, …; a document-level drop handler in
+     `Planner`): if a selected program would list it again once it's gone, it's removed
      from the plan (it reappears in the panel); otherwise it moves to the wishlist.
    - Drag data types: `application/x-bu-planned` (a planned course's uid) and `application/x-bu-code` (a catalog code).
    - "+ summer term" per year (Summer 1, then Summer 2), "+ Add semester at end", and × to remove a term
@@ -108,7 +111,7 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
       student. Turning CGS off removes the auto-added courses, an emptied summer term, and the card, then
       reverts to Fall 2026.
     - Global Gateway and CGS can't both be on: checking one turns the other off.
-11. **Look**: BU red (#CC0000) sidebar, styled after the MyBU student portal. The font stack starts with Whitney (the
+11. **Look**: BU red (#CC0000) header and sidebar, styled after the MyBU student portal. The font stack starts with Whitney (the
     font BU's sites use; licensed, so not bundled: it's used only if installed) and falls back to Helvetica Neue/Arial.
 12. **Header**: total credits / credit goal (editable custom goal), Hub x/26, planned course count, Export / Import JSON, Reset.
 13. **Warnings ("Heads up" in the sidebar)**: duplicate credit, overload over 18, under full-time (12), BSBA without a
