@@ -6,7 +6,7 @@ lives in the browser's localStorage (key `bu-degree-planner:v1`).
 ## Commands
 - `npm run dev`: start the dev server
 - `npm run build`: type-check (`tsc -b`) and build to `dist/`
-- `npm run build:single`: build one self-contained `release/BU-Degree-Planner.html` (JS, CSS and data inlined via
+- `npm run build:single`: build one self-contained `BU-Degree-Planner.html` at the repo root (JS, CSS and data inlined via
   `vite-plugin-singlefile`, `--mode single`). Double-click to open on Mac or Windows; no server needed.
 - `npm run typecheck`: type-check only
 - `npm test`: assertion tests for the engine and data (`scripts/test.ts`), then a server-side render of every panel

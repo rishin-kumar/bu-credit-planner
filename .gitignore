@@ -1,0 +1,15 @@
+# Dependencies (recreated by `npm install`)
+node_modules/
+
+# Build output (the shipped app is BU-Degree-Planner.html at the repo root)
+dist/
+release/
+.single-build/
+*.tsbuildinfo
+
+# Scraper cache (recreated by scripts/scrape_bulletin.py)
+.bulletin-cache/
+
+# OS / editor clutter
+.DS_Store
+.Rhistory

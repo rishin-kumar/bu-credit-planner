@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
-// Give the single-file build a descriptive name: release/BU-Degree-Planner.html
-import { renameSync } from 'node:fs';
-renameSync('release/index.html', 'release/BU-Degree-Planner.html');
-console.log('→ release/BU-Degree-Planner.html');
+// Move the single-file build to the repo root as BU-Degree-Planner.html (the file users double-click),
+// then remove the temporary build folder.
+import { renameSync, rmSync } from 'node:fs';
+renameSync('.single-build/index.html', 'BU-Degree-Planner.html');
+rmSync('.single-build', { recursive: true, force: true });
+console.log('→ BU-Degree-Planner.html');
